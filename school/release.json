@@ -1,6 +1,6 @@
 {
-  "version": "0.15.7-beta.1",
-  "stage": "25H",
-  "title": "Preglednije datoteke i kartice",
+  "version": "0.16.0-beta.3",
+  "stage": "26A",
+  "title": "Arduino offline u pregledniku",
   "acceptance": "technical-preview"
 }

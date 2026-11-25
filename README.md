@@ -1,4 +1,8 @@
-# Novo izdanje: 0.15.7-beta.1 · 25H
+# Labos 0.16.0-beta.3
+
+[Otvori laboratorij](https://zljix.github.io/labos/). Izdanje donosi popravke izvođenja MicroPythona na mobilnom WebKitu i mjerenja DHT senzora, metodički uređene primjere programa te montažne sheme za URS. U izgradnju za Pages uključeni su offline prevoditelji za Arduino Uno, Nano i ESP32-S3.
+
+## Prethodno izdanje 0.15.7-beta.1 · 25H
 
 Pretraživanje svih datoteka projekta, preglednije pomoćne datoteke i zatvaranje otvorenih kartica bez brisanja sadržaja. Sačuvana je navigacija tipkovnicom, pristup svim datotekama i format izvoza. [Opseg i provjere](docs/STAGE25H_DATOTEKE_I_KARTICE.md).
 

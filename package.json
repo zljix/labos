@@ -1,6 +1,6 @@
 {
   "name": "esp32-micropython-lab",
-  "version": "0.15.7-beta.1",
+  "version": "0.16.0-beta.3",
   "private": true,
   "type": "module",
   "scripts": {
@@ -53,7 +53,7 @@
     "test:i2c-levels": "node --import tsx --test verification/i2c-levels.test.ts",
     "test:class-review": "node --import tsx --test verification/class-review.test.ts",
     "build:pages": "node scripts/build-pages.mjs",
-    "test:routing": "node --import tsx --test verification/routing.test.ts",
+    "test:routing": "node --import tsx --test verification/routing.test.ts verification/breadboard-plan.test.ts",
     "test:pages": "node --test verification/pages.test.mjs",
     "build:school-grader": "node scripts/build-school-grader.mjs",
     "build:school": "node scripts/sync-release.mjs && node scripts/build-school.mjs",
@@ -117,7 +117,18 @@
     "test:compiler-ui": "node scripts/test-compiler-ui.mjs",
     "test:workspace": "node --import tsx scripts/build-school-catalog.ts && node scripts/test-workspace.mjs",
     "test:offline-ui": "node scripts/test-offline-ui.mjs",
-    "test:offline-storage": "node --test verification/offline-storage.test.mjs"
+    "test:offline-storage": "node --test verification/offline-storage.test.mjs",
+    "prototype:avr:build": "node prototypes/avr-offline/build.mjs",
+    "prototype:avr:test": "node --import tsx --test prototypes/avr-offline/compiler.test.mjs",
+    "prototype:avr:browser": "node prototypes/avr-offline/browser-test.mjs",
+    "prototype:avr:worker": "node --test prototypes/avr-offline/worker-harness.test.mjs",
+    "prototype:avr:package": "node --test prototypes/avr-offline/package.test.mjs",
+    "prototype:avr:sources": "node prototypes/avr-offline/prepare-sources.mjs",
+    "prototype:avr:memory": "node prototypes/avr-offline/measure-memory.mjs",
+    "prototype:avr:libraries": "node --import tsx --test prototypes/avr-offline/libraries.test.ts",
+    "prototype:avr:integrated": "LAB_OFFLINE_AVR=1 npm run build",
+    "prototype:avr:integration-test": "node --import tsx --test verification/offline-avr.test.ts",
+    "prototype:avr:prepare-release": "node prototypes/avr-offline/prepare-release.mjs"
   },
   "dependencies": {
     "@codemirror/commands": "^6.8.1",
@@ -145,8 +156,8 @@
     "vite": "8.3.8"
   },
   "labosRelease": {
-    "stage": "25H",
-    "title": "Preglednije datoteke i kartice",
+    "stage": "26A",
+    "title": "Arduino offline u pregledniku",
     "acceptance": "technical-preview"
   }
 }
