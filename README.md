@@ -1,8 +1,21 @@
-# Labos 0.16.0-beta.3
+# Labos 0.16.0-beta.3 · Zbirka i laboratorijske vježbe
 
-[Otvori laboratorij](https://zljix.github.io/labos/). Izdanje donosi popravke izvođenja MicroPythona na mobilnom WebKitu i mjerenja DHT senzora, metodički uređene primjere programa te montažne sheme za URS. U izgradnju za Pages uključeni su offline prevoditelji za Arduino Uno, Nano i ESP32-S3.
+U izborniku **Vježbe → Zbirka** pretraži sve ugrađene projekte po nazivu, temi, pločici i jeziku. Za rad redom po predmetu odaberi **Internet stvari** (24 vježbe) ili **Ugradbeni sustavi** (25 vježbi), pa MicroPython ili Arduino. Uz vježbu možeš preuzeti pripadajući učenički Word i početne datoteke. [Otvori Labos](https://zljix.github.io/labos/)
 
-## Prethodno izdanje 0.15.7-beta.1 · 25H
+U istom izborniku **URS** otvara izvorne radne listove LV01–LV16 i dodatnu LV15B. Svaka vježba povezuje početni program, simulaciju i tri izmjene koda. Učenik sprema svaku inačicu zasebno i kopira je u Word. LV16 koristi Structured Text, s virtualnim ulazima i izlazom motora.
+
+Za dodjelu razredu i zaključavanje predaje instaliraj školski paket na poslužitelj s PHP-om i MySQL-om. Učenik prilaže popunjeni Word ili označava da dokazi nedostaju. Nastavnik može pregledati predanu reviziju i otvoriti novi pokušaj za dopunu. Pri nadogradnji postojeće instalacije primijeni migraciju 009. [Preuzmi školski ZIP](https://zljix.github.io/labos/paketi/Labos_IoT_US_skolska_predaja.zip) · [Upute za instalaciju](school/README.md)
+
+> **0.16.0-beta.2 — Arduino offline (eksperimentalno):** glavno sučelje može
+> prevesti novi Uno/Nano program bez mreže nakon jednokratne pripreme paketa.
+> Izvori i licence dostupni su u dijalogu prevoditelja. Školsko bodovanje i
+> ESP32-S3 C++ ostaju na postojećem postupku. Pilot fizičkih uređaja nije potvrđen.
+> Prevođenje sada učitava samo potreban alat u zaseban kratkotrajni proces.
+> Datoteke se provjeravaju prije prijenosa u radni proces, bez dodatnog kopiranja.
+> Sučelje prikazuje korak i trajanje; Chrome na fizičkom iPhoneu još zahtijeva ponovnu provjeru.
+> Distribucija: [objašnjenje](prototypes/avr-offline/DISTRIBUTION.md).
+
+# Novo izdanje: 0.15.7-beta.1 · 25H
 
 Pretraživanje svih datoteka projekta, preglednije pomoćne datoteke i zatvaranje otvorenih kartica bez brisanja sadržaja. Sačuvana je navigacija tipkovnicom, pristup svim datotekama i format izvoza. [Opseg i provjere](docs/STAGE25H_DATOTEKE_I_KARTICE.md).
 
@@ -265,7 +278,7 @@ npm run build:pages
 npm run test:pages
 ```
 
-Pages izgradnja koristi `/labosv2/`; obična i školska izgradnja koriste `/`. Za Pages u postavkama repozitorija odaberi **Settings → Pages → Source: GitHub Actions**. PHP se ne izvršava na Pagesu.
+Pages izgradnja koristi `/labos/`; obična i školska izgradnja koriste `/`. Za Pages u postavkama repozitorija odaberi **Settings → Pages → Source: GitHub Actions**. PHP se ne izvršava na Pagesu.
 
 ## Provjere i nastavak razvoja
 

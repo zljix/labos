@@ -2,6 +2,9 @@ const $ = s => document.querySelector(s);
 const node = (tag, text, cls) => { const el = document.createElement(tag); if (text !== undefined) el.textContent = text; if (cls) el.className = cls; return el; };
 const time = value => value ? new Intl.DateTimeFormat('hr-HR', {dateStyle:'medium', timeStyle:'short', timeZone:'Europe/Zagreb'}).format(new Date(value)) + ' (Zagreb)' : 'Bez roka';
 const targetNames = {micropython:'ESP32-S3 · MicroPython', 's3-cpp':'ESP32-S3 · Arduino C++', uno:'Arduino Uno R3 · C++', nano:'Arduino Nano classic · C++'};
+function targetLabel(definition, target) {
+  return definition?.set === 'urs-lv' && definition.lessonId === 'LV16' ? 'PLC · Structured Text u simulatoru Labosa' : targetNames[target];
+}
 const actionNames = {create:'Novi učenički račun', link:'Poveži postojeći račun', member:'Već je član razreda'};
 
 function options(select, items, placeholder, selected) {
@@ -32,7 +35,7 @@ export function createSchoolPortal({request,getUser,run,message,reloadUsers}) {
   function clear(){++epoch;classes=[];selectedClass=undefined;catalog=undefined;versions=[];clearPreview();$('#school-work').hidden=true;$('#class-detail').hidden=true;$('#invite-result').textContent='';$('#csv-text').value='';$('#school-assignments').replaceChildren();}
   function drawVersion(){
     const version=versions.find(v=>v.id===Number($('#assignment-version').value));
-    options($('#assignment-target'),version?version.definition.targets.map(t=>[t,targetNames[t]+(version.rubric.authority==='server-verified'&&!version.rubric.targets.includes(t)?' · bez službenog bodovanja':'')]):[],'Odaberi cilj');
+    options($('#assignment-target'),version?version.definition.targets.map(t=>[t,targetLabel(version.definition,t)+(version.rubric.authority==='server-verified'&&!version.rubric.targets.includes(t)?' · bez službenog bodovanja':'')]):[],'Odaberi cilj');
     $('#published-task').replaceChildren();if(version)describe($('#published-task'),version.definition,version.rubric);
   }
   function drawCatalog(){
@@ -42,7 +45,7 @@ export function createSchoolPortal({request,getUser,run,message,reloadUsers}) {
       const support=node('ul');
       for(const target of item.targets){
         const g=item.gradingSupport?.[target];
-        support.append(node('li',targetNames[target]+' · '+(g?.status==='supported'?'Automatska provjera dostupna: '+g.title+' (najviše '+g.maxPoints+' bodova). '+g.requirement:'Službeno bodovanje nije podržano. '+(g?.reason??''))));
+        support.append(node('li',targetLabel(item,target)+' · '+(g?.status==='supported'?'Automatska provjera dostupna: '+g.title+' (najviše '+g.maxPoints+' bodova). '+g.requirement:'Službeno bodovanje nije podržano. '+(g?.reason??''))));
       }
       $('#task-preview').append(node('h4','Podrška bodovanja po cilju'),support);
     }
@@ -55,7 +58,7 @@ export function createSchoolPortal({request,getUser,run,message,reloadUsers}) {
     if(!assignments.length){host.append(node('p',staff()?'Razredu još nije dodijeljena vježba. Objavi inačicu zadatka pa je dodijeli razredu.':'Još nema dostupnih dodijeljenih vježbi. Nakon potvrde članstva osvježi pregled.'));return;}
     for(const a of assignments){
       const card=node('article',undefined,'assignment-card');
-      card.append(node('p',a.className+' · '+a.schoolYear+' · inačica '+a.task.version,'label'),node('h3',a.task.definition.code+' · '+a.task.definition.variantTitle),node('p',targetNames[a.target]),node('p','Rok: '+time(a.dueAt)),node('p',a.available?'Dostupno za rad':'Privremeno skriveno','stage'));
+      card.append(node('p',a.className+' · '+a.schoolYear+' · inačica '+a.task.version,'label'),node('h3',a.task.definition.code+' · '+a.task.definition.variantTitle),node('p',targetLabel(a.task.definition,a.target)),node('p','Rok: '+time(a.dueAt)),node('p',a.available?'Dostupno za rad':'Privremeno skriveno','stage'));
       const enabled=a.task.rubric.authority==='server-verified'&&a.task.rubric.targets.includes(a.target);
       card.append(node('p',enabled?'Službena provjera uključena · najviše '+a.task.rubric.maxPoints+' bodova':'Službeno bodovanje za ovu dodjelu nije uključeno.','account-note'));
       const details=node('details');details.append(node('summary','Pročitaj upute i kriterije'));const contents=node('div');describe(contents,a.task.definition,a.task.rubric);details.append(contents);card.append(details);
@@ -113,11 +116,11 @@ export function createSchoolPortal({request,getUser,run,message,reloadUsers}) {
     const result=await request('classes');if(tick!==epoch)return;classes=result.classes;
     if(staff()){
       const selected=$('#class-select').value;
-      options($('#class-select'),classes.map(c=>[c.id,c.name+' · '+c.schoolYear]),'Odaberi razred',selected||classes[0]?.id);
       if(!catalog)catalog=(await request('catalog')).catalog;if(tick!==epoch)return;
       options($('#task-key'),catalog.entries.map(e=>[e.key,e.code+' · '+e.title+' · '+e.variantTitle]),'Odaberi vježbu',$('#task-key').value);
       versions=(await request('task-versions')).versions;if(tick!==epoch)return;
       options($('#assignment-version'),versions.map(v=>[v.id,v.definition.code+' · '+v.definition.variantTitle+' · v'+v.version]),'Odaberi objavljenu inačicu',$('#assignment-version').value);
+      options($('#class-select'),classes.map(c=>[c.id,c.name+' · '+c.schoolYear]),'Odaberi razred',selected||classes[0]?.id);
       drawVersion();await openClass();
     }else{
       $('#student-classes').textContent=classes.length?'Moji razredi: '+classes.map(c=>c.name+' ('+c.schoolYear+')').join(', '):'Još nema potvrđenog članstva u razredu.';

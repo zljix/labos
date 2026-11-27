@@ -3,10 +3,10 @@ import ActionGroup from './ActionGroup';
 import {ProjectFiles, FileTabs, fileTabId} from './ProjectFiles';
 import {tabKeys} from '../platform/tabs';
 import RadioPanel from '../radio/RadioPanel';
-import {opticalExamples,opticalCircuit,type OpticalExample} from '../circuit/max30102Examples';
-import {sdExamples,sdCircuit,type SDExample} from '../circuit/sdExamples';
-import {runtimeAsset, appAsset } from '../platform/assets';
-import {rtcExamples,rtcCircuit,type RTCExample} from '../circuit/rtcExamples';
+import {opticalExamples,type OpticalExample} from '../circuit/max30102Examples';
+import {sdExamples,type SDExample} from '../circuit/sdExamples';
+import {appAsset } from '../platform/assets';
+import {rtcExamples,type RTCExample} from '../circuit/rtcExamples';
 import {
   useEffect,
   useRef,
@@ -36,10 +36,19 @@ import type { Stored } from "../project/storage";
 import { useWorkspace } from "./useWorkspace";
 import { useRuntime } from "../runtime/useRuntime";
 import CircuitEditor from "../circuit/CircuitEditor";
-import { basicExamples, exampleCircuit, type BasicExample } from "../circuit/examples";
+import { basicExamples, type BasicExample } from "../circuit/examples";
 import {environmentExamples,environmentCircuit,loadEnvironmentDrivers,type EnvironmentExample} from "../circuit/environmentExamples";
-import {peripheralExample,peripheralCircuit,loadPeripheralDrivers} from "../circuit/peripheralExamples";
+import {peripheralExample,loadPeripheralDrivers} from "../circuit/peripheralExamples";
 import LessonPanel, {LessonCatalog} from "../lessons/LessonPanel";
+import {UrsLabPanel} from '../lessons/UrsLabPanel';
+import {createUrsLab, labForProject, type LabId} from '../lessons/ursLab';
+import {PracticePanel} from '../lessons/PracticePanel';
+import {createPractice,readPractice,type PracticeKey} from '../lessons/collectionSimulation';
+import {P0Instructions, collectionWork, tracks, workFile, type Collection, type Track} from '../lessons/IotUsCatalog';
+import {CollectionProgram, extraProjects, ledCircuit, libraryFiles, type ExtraProject} from '../lessons/CollectionProgram';
+import courseTitles from '../lessons/iotUsTitles.json';
+import {collectionAsset,CollectionMaterials,type ExerciseId} from '../lessons/CollectionMaterials';
+import {TemperatureWork, programUrl, type RunnableId} from '../lessons/IotUsPilot';
 import UrsPanel from '../lessons/UrsPanel';
 import {emptyReviewSession,type ReviewSession} from '../lessons/classReview';
 import {createUrsProject,targetForProject,getUrsLesson,ursExampleHint,URS_WORK,type UrsTarget} from '../lessons/ursCatalog';
@@ -50,7 +59,9 @@ import {exportSubmission} from "../lessons/submission";
 import {useOffline} from '../platform/offline';
 import SystemPanel from '../platform/SystemPanel';
 import SchoolAccountLink from '../platform/SchoolAccountLink';
-import SchoolAssignment from '../platform/SchoolAssignment';
+import {StationSources} from '../platform/StationSources';
+import {LocalEvidence,isCollectionTask} from '../platform/CollectionSubmission';
+import SchoolAssignment,{readSchoolAssignment} from '../platform/SchoolAssignment';
 import {readSchoolBinding} from '../platform/schoolSync';
 import {BOARDS,S3,getBoard,languageName,type BoardId,type Language} from '../boards/profiles';
 import {BoardFields,BoardChangePanel,SupportMatrix} from '../boards/BoardPanels';
@@ -58,11 +69,12 @@ import {deriveProject} from '../project/derive';
 import {runtimeAvailability} from '../runtime/profiles';
 import {exportSketch} from '../project/sketch';
 import {ArduinoBuildPanel,ArduinoSerial} from '../runtime/ArduinoPanel';
-import {arduinoExamples,loadArduinoExample,type ArduinoExample} from '../runtime/arduinoExamples';
-import {UNO} from '../boards/profiles';
+import {arduinoExamples,type ArduinoExample} from '../runtime/arduinoExamples';
+import {NANO} from '../boards/profiles';
+import {createStandalone, type StandaloneKind} from '../lessons/catalogProjects';
 import {AVR_BUILD_FILE,AVR_LIBRARY_FILE,validArduinoPath} from '../../public/avr-contract.mjs';
 import {buildInput,buildFile,validateArtifact} from '../../public/arduino-contract.mjs';
-import {s3Examples,loadS3Example,type S3Example} from '../runtime/s3Examples';
+import {s3Examples,type S3Example} from '../runtime/s3Examples';
 import OfflineAvrPanel from '../runtime/OfflineAvrPanel';
 import {OFFLINE_AVR,prefersOffline,loadOffline,preferStandard,importIntegratedProject,saveOffline} from '../runtime/offlineAvr';
 import {useArduinoCompiler} from '../runtime/useArduinoCompiler';
@@ -304,6 +316,8 @@ const saveLabels: Record<string, string> = {
   conflict: "Sukob verzija",
 };
 type Dialog =
+  | "start"
+  | "paths"
   | "class-review"
   | "radio"
   | "new"
@@ -352,7 +366,12 @@ export default function App() {
   const liveProject=useRef(p);liveProject.current=p;
   const runTicket=useRef(0);
   const lessonCheck = useLessonCheck(p, result=>ws.change("Zapis provjere rada", n=>{n.files[RESULT_FILE]=JSON.stringify(result,null,2);}),notify);
-  const [dialog, setDialog] = useState<Dialog>(()=>new URL(location.href).searchParams.has('schoolReview')?'class-review':null),
+  const [chosenCollection,setChosenCollection] = useState<Collection>();
+  const [dialog, setDialog] = useState<Dialog>(() => {
+    const params = new URL(location.href).searchParams;
+    if (params.has('schoolReview')) return 'class-review';
+    return params.get('schoolAssignment') ? null : 'start';
+  }),
     [field, setField] = useState(""),
     [formError, setFormError] = useState(""),
     [projects, setProjects] = useState<Stored[]>([]),
@@ -399,9 +418,14 @@ export default function App() {
   }
   function openDialog(next: Dialog, value = "") {
     setFormError("");
+    setChosenCollection(undefined);
     if(next === "new"){setNewBoard(p?.board.id??S3);setNewLanguage(p?.language??'micropython');}
     setField(value);
     setDialog(next);
+  }
+  function openCollection(collection:Collection) {
+    setChosenCollection(collection);
+    setDialog('lessons');
   }
   function exportProject(json = false) {
     if (!p) return;
@@ -428,80 +452,93 @@ export default function App() {
       await ws.add(copy);
       if(OFFLINE_AVR&&imported.result)await saveOffline(copy,imported.result);
       setDialog(null);
-      setLabTab(readWork(next)||next.files[URS_WORK]?"lesson":"circuit");setMobileTab("lab");
+      const importedCollection = labForProject(next) ?? readPractice(next) ?? collectionWork(next);
+      setLabTab(readWork(next)||next.files[URS_WORK]||importedCollection?"lesson":"circuit");
+      setMobileTab(importedCollection?"lesson":"lab");
       notify("Projekt je uvezen kao zasebna kopija. Program nije pokrenut.");
     });
   }
-  async function selectExample(key: string) {
+  async function selectStandalone(kind:StandaloneKind, id:string, target:UrsTarget, peer:UrsTarget='uno') {
     await action(async () => {
-      runtime.stop();
-      const e = (examples as Record<string, { title: string; code: string }>)[
-          key
-        ],
-        next = newProject(e.code, e.title);
-      next.settings.example = key;
-      next.circuit = {kind:"stage0-fixture",components:[],wires:[]};
-      setLabTab("circuit"); setMobileTab("lab");
+      const next = await createStandalone(kind,id,target,peer);
+      await ws.flush();
+      runtime.stop(); runtime.clear(); lessonCheck.cancel();
       await ws.add(next);
-      notify("Otvoren je novi projekt iz primjera.");
+      setDialog(kind==='radio'?'radio':null);
+      setTeacher(false); setLabTab('circuit'); setExpandedCircuit(false); setMobileTab('lab');
+      notify('Otvoren je projekt ' + next.title + '.');
     });
   }
-  async function selectCircuitExample(key:BasicExample = "button") {
+  async function selectUrsLab(id:LabId) {
     await action(async () => {
+      await ws.flush();
+      const previous = (await ws.list()).find(row => labForProject(row.document) === id && !readSchoolBinding(row.document));
+      const next = previous ? undefined : await createUrsLab(id);
+      runtime.stop(); runtime.clear(); lessonCheck.cancel();
+      if (previous) await ws.open(previous.id);
+      else if (next) await ws.add(next);
+      setTeacher(false); setDialog(null); showInstructions();
+    });
+  }
+  async function selectPractice(key:PracticeKey) {
+    await action(async()=>{
+      await ws.flush();
+      const rows=await ws.list();
+      const previous=rows.find(row=>{
+        const saved=readPractice(row.document);
+        return saved?.track===key.track && saved.exercise===key.exercise && saved.edition===key.edition && !readSchoolBinding(row.document);
+      });
+      const next=previous?undefined:await createPractice(key);
+      if(next && key.exercise==='V4.3'){
+        const prior=rows.find(row=>{
+          const saved=readPractice(row.document);
+          return saved?.track===key.track && saved.edition===key.edition && saved.exercise==='V4.2' && !readSchoolBinding(row.document);
+        });
+        const library=key.edition==='Arduino'?'ventil.h':'ventil.py';
+        if(prior?.document.files[library] && prior.document.files[library]!==next.files[library]){
+          next.files[library]=prior.document.files[library];
+          delete next.files['s3-build.json'];
+        }
+      }
+      runtime.stop();runtime.clear();lessonCheck.cancel();
+      if(previous)await ws.open(previous.id);else if(next)await ws.add(next);
+      setDialog(null);setTeacher(false);showInstructions();
+    });
+  }
+  async function selectPilot(track: Track, exercise: RunnableId) {
+    await action(async () => {
+      await ws.flush();
+      const previous = (await ws.list()).find(row => {
+        const work = collectionWork(row.document);
+        return !readPractice(row.document) && work?.track === track && work.exercise === exercise && !readSchoolBinding(row.document);
+      });
       runtime.stop();
-      const e=basicExamples[key], next = newProject(e.code,e.title);
-      next.settings.example="basic-"+key;
-      next.circuit=exampleCircuit(key);
-      await ws.add(next);
-      setLabTab("circuit");setExpandedCircuit(false);setMobileTab("lab");
-      notify("Otvoren je primjer. Pokreni program i promijeni ulaz ili kôd.");
-    });
-  }
-  async function selectArduinoExample(key:ArduinoExample){
-    await action(async()=>{
-      const next=await loadArduinoExample(key,p?.board.id===S3?UNO:p?.board.id??UNO);
-      runtime.stop();await ws.add(next);setLabTab('circuit');setExpandedCircuit(false);setMobileTab('lab');
-      notify('Otvoren je Arduino primjer s prevedenim programom. Pokreni simulaciju.');
-    });
-  }
-  async function selectEnvironmentExample(key:EnvironmentExample){
-    await action(async()=>{
-      const e=environmentExamples[key],files=await loadEnvironmentDrivers(key),next=newProject(e.code,e.title);
-      next.files={...files,"main.py":e.code};next.circuit=environmentCircuit(key);next.settings.example="env-"+key;
-      runtime.stop();await ws.add(next);setLabTab("circuit");setExpandedCircuit(false);setMobileTab("lab");
-      notify("Otvoren je primjer s upravljačkim datotekama. Pokreni i promijeni okoliš.");
-    });
-  }
-  async function selectSDExample(key:SDExample){
-    await action(async()=>{
-      const e=sdExamples[key],next=newProject(e.code,e.title);
-      for(const name of ['lab_sdcard.py','lab_fat16.py',...(key==='sdLogger'?['lab_ds1302.py']:[])]){const r=await fetch(runtimeAsset('drivers/'+name));if(!r.ok)throw Error('Ne mogu učitati SD driver.');next.files[name]=await r.text();}
-      next.circuit=sdCircuit(key);next.settings.example='sd-'+key;runtime.stop();await ws.add(next);setLabTab('circuit');setExpandedCircuit(false);setMobileTab('lab');notify('Otvoren je microSD primjer s vidljivim SPI i FAT16 izvorima.');
-    });
-  }
-  async function selectOpticalExample(key:OpticalExample){
-    await action(async()=>{
-      const e=opticalExamples[key],next=newProject(e.code,e.title),r=await fetch(runtimeAsset('drivers/lab_max30102.py'));
-      if(!r.ok)throw Error('Ne mogu učitati MAX30102 driver.');
-      next.files={'main.py':e.code,'lab_max30102.py':await r.text()};next.circuit=opticalCircuit(key);next.settings.example='optical-'+key;
-      runtime.stop();await ws.add(next);setLabTab('circuit');setExpandedCircuit(false);setMobileTab('lab');notify('Otvoren je MAX30102 primjer s vidljivim I2C driverom.');
-    });
-  }
-  async function selectRTCExample(key:RTCExample){
-    await action(async()=>{
-      const e=rtcExamples[key],next=newProject(e.code,e.title),r=await fetch(runtimeAsset('drivers/lab_ds1302.py'));if(!r.ok)throw Error('Ne mogu učitati DS1302 driver.');
-      next.files={'main.py':e.code,'lab_ds1302.py':await r.text()};
-      if(key==='rtcClock'){const tm=await fetch(runtimeAsset('drivers/lab_tm1637.py'));if(!tm.ok)throw Error('Ne mogu učitati TM1637 driver.');next.files['lab_tm1637.py']=await tm.text();}
-      next.circuit=rtcCircuit(key);next.settings.example='rtc-'+key;runtime.stop();await ws.add(next);setLabTab('circuit');setExpandedCircuit(false);setMobileTab('lab');
-      notify('Otvoren je DS1302 primjer s vidljivim GPIO driverom.');
-    });
-  }
-  async function selectPeripheralExample(){
-    await action(async()=>{
-      const files=await loadPeripheralDrivers(),next=newProject(peripheralExample.code,peripheralExample.title);
-      next.files={...files,"main.py":peripheralExample.code};next.circuit=peripheralCircuit();next.settings.example="peripheral-regulator";
-      runtime.stop();await ws.add(next);setLabTab("circuit");setExpandedCircuit(false);setMobileTab("lab");
-      notify("Otvoren je primjer s upravljačkim datotekama. Pokreni i mijenjaj temperaturu ili vlagu.");
+      lessonCheck.cancel();
+      if (previous) {
+        await ws.open(previous.id);
+      } else {
+        let code = 'import provjera';
+        if (exercise !== 'V4.3') {
+          const url = exercise==='V1.2'||exercise==='V1.3' ? collectionAsset(exercise.replace('.','_')+'/MicroPython/01_LED.py') : programUrl(exercise,'MicroPython');
+          const response=await fetch(url);
+          if(!response.ok) throw Error('Početni program za '+exercise+' nije dostupan.');
+          code=await response.text();
+        }
+        const next = newProject(code, tracks[track] + ' · ' + exercise + ' · MicroPython', S3, 'micropython');
+        if(exercise==='V4.3') Object.assign(next.files,await libraryFiles());
+        if(exercise==='V1.2'||exercise==='V1.3')next.circuit=ledCircuit();
+        if (exercise === 'V1.4') {
+          next.circuit = environmentCircuit('ds18b20');
+          Object.assign(next.files, await loadEnvironmentDrivers('ds18b20'));
+        }
+        next.files[workFile] = JSON.stringify({track, exercise, edition: 'MicroPython', instructions: 'v14'});
+        await ws.add(next);
+      }
+      setDialog(null);
+      setTeacher(false);
+      setLabTab('lesson');
+      setMobileTab('lesson');
+      setExpandedCircuit(false);
     });
   }
   async function selectLesson(id:string,solution=false){
@@ -524,7 +561,7 @@ export default function App() {
       const next=await createUrsProject(lesson,variant,target,peer);
       await ws.flush();runtime.stop();lessonCheck.cancel();await ws.add(next);
       setDialog(null);setTeacher(false);setLabTab('lesson');setMobileTab('lesson');setExpandedCircuit(false);
-      notify('Otvorena je URS vježba. Pročitaj pojmove, pregledaj spojeve i početni program.');
+      notify('Otvoren je vođeni pokus. Pročitaj pojmove, pregledaj spojeve i početni program.');
     });
   }
   async function recordUrs(){
@@ -637,6 +674,13 @@ export default function App() {
     );
   const boardProfile=getBoard(p.board.id),availability=runtimeAvailability(p.board.id,p.language);
   const ursWork=readUrsWork(p),ursVariant=ursWork&&getUrsLesson(ursWork.lessonId)?.variants.find(v=>v.id===ursWork.variantId);
+  const lab = labForProject(p);
+  const practice = readPractice(p);
+  const collection = practice ? undefined : collectionWork(p);
+  const activeTrack = practice?.track ?? collection?.track;
+  const useActiveExercise = !chosenCollection || chosenCollection === activeTrack;
+  const assigned=readSchoolAssignment(p)?.task?.definition;
+  const course=isCollectionTask(assigned) && Object.hasOwn(courseTitles,assigned.lessonId)?assigned:undefined;
   const s = p.settings,
     active = s.activeFile,
     example = s.example.startsWith("optical-") ? opticalExamples[s.example.slice(8) as OpticalExample] : s.example.startsWith("sd-") ? sdExamples[s.example.slice(3) as SDExample] : s.example.startsWith("rtc-") ? rtcExamples[s.example.slice(4) as RTCExample] : s.example.startsWith("s3-") ? s3Examples[s.example.slice(3) as S3Example] : s.example.startsWith("avr-") ? arduinoExamples[s.example.slice(4) as ArduinoExample] : s.example.startsWith("env-") ? environmentExamples[s.example.slice(4) as EnvironmentExample] : s.example === "peripheral-regulator" ? peripheralExample : s.example.startsWith("basic-") ? basicExamples[s.example.slice(6) as BasicExample] : (examples as Record<string, { hint: string }>)[s.example];
@@ -652,9 +696,14 @@ export default function App() {
       catch{openDialog('arduino');notify('Prevedi aktualni izvor prije pokretanja.');}
     }else void runtime.run(clone(p),reset);
   };
+  function editCollectionProgram(file?: string) {
+    ws.change('Otvorena izvorna datoteka', next=>{next.settings.activeFile=typeof file==='string'?file:next.entryFile;});
+    setLabTab('circuit');
+    setMobileTab('code');
+  }
   const circuitEditor = <CircuitEditor key={p.id} circuit={p.circuit} language={p.language}
             onChange={(c, label, kind) => { runtime.stop(kind === "snapshot"); ws.change(label, n => {n.circuit = c; n.settings.example = "";}); }}
-            onDemo={() => void selectCircuitExample()}
+            onDemo={() => void selectStandalone('example','button','micropython')}
             onUndo={()=>{runtime.stop();ws.undo();}} onRedo={()=>{runtime.stop();ws.redo();}} canUndo={!!ws.undoCount} canRedo={!!ws.redoCount}
             simulation={runtime.simulation} runtimeActive={["running","done"].includes(runtime.state)} liveInputs={runtime.liveInputs} onInput={runtime.input}
             expanded={expandedCircuit} onExpand={() => {setExpandedCircuit(v=>!v);setCodeExpanded(false);setMobileTab("lab");}} />;
@@ -714,11 +763,12 @@ export default function App() {
       </header>
       <div className="toolbar">
         <div className="project-actions">
-          <button onClick={() => openDialog("lessons")} disabled={working}>
+          <button onClick={() => openDialog("start")} disabled={working}>
             <Icon name="code" /> Vježbe
           </button>
           <button className="desktop-panel-action" aria-expanded={filesOpen} aria-controls="project-files" onClick={()=>{setFilesOpen(v=>!v);setLabTab('circuit');setMobileTab(filesOpen?'lab':'files');}}>Datoteke</button>
-          {(readWork(p)||readUrsWork(p))&&<button className="desktop-panel-action" aria-expanded={labTab==='lesson'} aria-controls="lesson-instructions" onClick={()=>labTab==='lesson'?(setLabTab('circuit'),setMobileTab('lab')):showInstructions()}>Upute</button>}
+          {(collection||practice||lab)&&<LocalEvidence project={p}/>}
+        {(readWork(p)||readUrsWork(p)||collection||course||practice||lab)&&<button className="desktop-panel-action" aria-expanded={labTab==='lesson'} aria-controls="lesson-instructions" onClick={()=>labTab==='lesson'?(setLabTab('circuit'),setMobileTab('lab')):showInstructions()}>Upute</button>}
           <button aria-expanded={workOpen} aria-controls="my-work" onClick={()=>setWorkOpen(v=>!v)}>Moj rad</button>
           <ActionGroup title="Projekt">
           <button
@@ -815,7 +865,8 @@ export default function App() {
       {!readSchoolBinding(p)&&<section id="my-work" className="local-work" hidden={!workOpen} aria-label="Moj lokalni rad">
         <div><h2>Moj rad · lokalni projekt</h2><p>{saveLabels[ws.status]}. ZIP sadrži sve datoteke, sklop i unesene odgovore. Izvoz nije službena školska predaja.</p></div>
         <button onClick={()=>void action(ws.flush)}>Spremi sada</button><button onClick={()=>exportProject()}>Izvezi rad ZIP</button>
-        {(readWork(p)||readUrsWork(p))&&<button onClick={showInstructions}>Odgovori i završetak vježbe</button>}
+        {(collection||practice||lab)&&<LocalEvidence project={p}/>}
+        {(readWork(p)||readUrsWork(p)||collection||course||practice||lab)&&<button onClick={showInstructions}>Odgovori i završetak vježbe</button>}
       </section>}
       {ws.error && (
         <div className="error-banner" role="alert">
@@ -886,17 +937,17 @@ export default function App() {
 
           <details className="sidebar-section example-library"><summary>Primjeri i pokusi jezgre</summary>
             <div className="section-heading">ESP32-S3 · ARDUINO C++</div>
-            {Object.entries(s3Examples).map(([key,e],i)=><button key={key} className="example-row" disabled={working} onClick={()=>void action(async()=>{const next=await loadS3Example(key as S3Example);runtime.stop();await ws.add(next);setLabTab('circuit');setExpandedCircuit(false);setMobileTab('lab');notify('Otvoren je S3 C++ primjer. Pokreni simulaciju.');})}><span>{i+1}</span><b>{e.title}</b></button>)}
+            {Object.entries(s3Examples).map(([key,e],i)=><button key={key} className="example-row" disabled={working} onClick={()=>void selectStandalone('example',key,'s3-cpp')}><span>{i+1}</span><b>{e.title}</b></button>)}
             <div className="section-heading">ARDUINO · UNO / NANO</div>
-            {Object.entries(arduinoExamples).map(([key,e],i)=><button key={key} className="example-row" disabled={working} onClick={()=>void selectArduinoExample(key as ArduinoExample)}><span>{i+1}</span><b>{e.title}</b></button>)}
+            {Object.entries(arduinoExamples).map(([key,e],i)=><button key={key} className="example-row" disabled={working} onClick={()=>void selectStandalone('example',key,p.board.id===NANO?'nano':'uno')}><span>{i+1}</span><b>{e.title}</b></button>)}
             <div className="section-heading">ESP32 · MICROPYTHON PRIMJERI</div>
-            {Object.entries(opticalExamples).map(([key,e])=><button key={key} className="example-row" disabled={working} onClick={()=>void selectOpticalExample(key as OpticalExample)}><span>◉</span><b>{e.title}</b></button>)}
-            {Object.entries(sdExamples).map(([key,e])=><button key={key} className="example-row" disabled={working} onClick={()=>void selectSDExample(key as SDExample)}><span>▣</span><b>{e.title}</b></button>)}
-            {Object.entries(rtcExamples).map(([key,e])=><button key={key} className="example-row" disabled={working} onClick={()=>void selectRTCExample(key as RTCExample)}><span>◷</span><b>{e.title}</b></button>)}
-            <button className="example-row" disabled={working} onClick={()=>void selectPeripheralExample()}><span>4</span><b>{peripheralExample.title}</b></button>
-            {Object.entries(environmentExamples).map(([key,e],i)=><button key={key} className="example-row" disabled={working} onClick={()=>void selectEnvironmentExample(key as EnvironmentExample)}><span>{i+5}</span><b>{e.title}</b></button>)}
+            {Object.entries(opticalExamples).map(([key,e])=><button key={key} className="example-row" disabled={working} onClick={()=>void selectStandalone('example',key,'micropython')}><span>◉</span><b>{e.title}</b></button>)}
+            {Object.entries(sdExamples).map(([key,e])=><button key={key} className="example-row" disabled={working} onClick={()=>void selectStandalone('example',key,'micropython')}><span>▣</span><b>{e.title}</b></button>)}
+            {Object.entries(rtcExamples).map(([key,e])=><button key={key} className="example-row" disabled={working} onClick={()=>void selectStandalone('example',key,'micropython')}><span>◷</span><b>{e.title}</b></button>)}
+            <button className="example-row" disabled={working} onClick={()=>void selectStandalone('example','regulator','micropython')}><span>4</span><b>{peripheralExample.title}</b></button>
+            {Object.entries(environmentExamples).map(([key,e],i)=><button key={key} className="example-row" disabled={working} onClick={()=>void selectStandalone('example',key,'micropython')}><span>{i+5}</span><b>{e.title}</b></button>)}
             <div className="section-heading">OSNOVNI SIMULATOR</div>
-            {Object.entries(basicExamples).map(([key,e],i)=><button key={key} className="example-row" disabled={working} onClick={()=>void selectCircuitExample(key as BasicExample)}><span>{i+1}</span><b>{e.title}</b></button>)}
+            {Object.entries(basicExamples).map(([key,e],i)=><button key={key} className="example-row" disabled={working} onClick={()=>void selectStandalone('example',key,'micropython')}><span>{i+1}</span><b>{e.title}</b></button>)}
             <div className="section-heading">POKUSI JEZGRE</div>
             <p>Svaki primjer otvara novi projekt.</p>
             {Object.entries(examples).map(([key, value], i) => (
@@ -904,7 +955,7 @@ export default function App() {
                 key={key}
                 className="example-row"
                 disabled={working}
-                onClick={() => void selectExample(key)}
+                onClick={() => void selectStandalone('core',key,'micropython')}
               >
                 <span>{String(i + 1).padStart(2, "0")}</span>
                 <b>{value.title}</b>
@@ -927,7 +978,28 @@ export default function App() {
           {p.files[URS_WORK] && <UrsPanel key={p.id} project={p} change={work=>ws.change('URS odgovori i opažanja',n=>{n.files[URS_WORK]=JSON.stringify(work,null,2);})}
             busy={working||runtime.busy||lessonCheck.busy} teacher={teacher} toggleTeacher={()=>setTeacher(v=>!v)} catalog={()=>openDialog('lessons')} circuit={()=>{setLabTab('circuit');setMobileTab('lab');}} run={run} radio={()=>openDialog('radio')}
             investigate={()=>void action(async()=>{await ws.flush();runtime.stop();lessonCheck.cancel();await ws.add(investigationProject(p));setLabTab('lesson');notify('Otvorena je lokalna istraživačka kopija. Izvorni pokušaj ostao je u Projektima.');})} record={()=>void recordUrs()} submit={()=>void submitUrs()} review={(verdict,note)=>void reviewUrs(verdict,note)} importReview={reviewImport}/>}
-          {!p.files[URS_WORK] && <LessonPanel project={p}
+          {lab && <UrsLabPanel key={p.id} coils={runtime.runProjectId===p.id?runtime.simulation?.avr?.coils:undefined} id={lab} project={p} run={()=>{void run();setMobileTab('output');}}
+            circuit={()=>{setExpandedCircuit(false);setLabTab('circuit');setMobileTab('lab');}}
+            compile={()=>openDialog('arduino')} edit={editCollectionProgram} catalog={()=>openDialog('lessons')}
+            change={(label,files)=>ws.change(label,next=>{Object.assign(next.files,files);})}/>}
+          {practice && <PracticePanel key={p.id} lesson={practice} project={p} consoleText={runtime.runProjectId===p.id?runtime.consoleText:''}
+            run={()=>{void run();setMobileTab('output');}} circuit={()=>{setExpandedCircuit(false);setLabTab('circuit');setMobileTab('lab');}}
+            edit={editCollectionProgram} catalog={()=>openDialog('lessons')} save={(name,text)=>ws.change('Zapis pokusa',doc=>{doc.files[name]=text;})}/>}
+          {collection?.exercise === 'P0' && <P0Instructions track={collection.track} project={p} catalog={()=>openDialog('lessons')}
+            run={()=>{void run();setMobileTab('output');}} edit={editCollectionProgram}/>}
+          {collection?.exercise === 'V1.4' && <TemperatureWork project={p} output={runtime.consoleText}
+            saveNotes={notes=>ws.change('Bilješke iz mjerenja', next=>{next.files['mjerenje.txt']=notes;})}
+            run={()=>void run()} edit={editCollectionProgram} catalog={()=>openDialog('lessons')}/>}
+          {collection && extraProjects.includes(collection.exercise as ExtraProject) && <CollectionProgram id={collection.exercise as ExtraProject}
+            entry={p.files[p.entryFile]} edit={editCollectionProgram} run={()=>{void run();setMobileTab('output')}} catalog={()=>openDialog('lessons')}
+            choose={name=>{runtime.stop();ws.change('Odabir programa iz zajedničke biblioteke',next=>{next.files[next.entryFile]='import '+name;});}}/>}
+          {course && <article className="lesson-content"><h2>{course.lessonId} · {course.variantTitle}</h2>
+            <p>Školska dodjela · {p.language==='micropython'?'MicroPython':'Arduino/C++'}. Za fizički pokus koristi pripadajući komplet. Uredi Word, a u izborniku Moj rad priloži ga pri zaključavanju.</p>
+            {!practice&&<button onClick={()=>void selectPractice({track:course.set,exercise:course.lessonId,edition:p.language==='micropython'?'MicroPython':'Arduino'})}>Otvori zasebnu simulaciju ove vježbe</button>}
+            <CollectionMaterials key={course.key+p.language} id={course.lessonId as ExerciseId} edition={p.language==='micropython'?'MicroPython':'Arduino'} pilot={false} usPreparation={course.set==='us'&&course.lessonId==='V3.7'}/>
+            <StationSources key={p.id} project={p} replace={(name,code)=>{runtime.stop();ws.change('Učitan izvor sa školske postaje',next=>{if(next.id===p.id)next.files[name]=code;});}}/>
+            <LocalEvidence project={p}/></article>}
+          {!lab && !course && !practice && !collection && !p.files[URS_WORK] && <LessonPanel project={p}
             change={work=>ws.change("Odgovori vježbe",n=>{n.files[WORK_FILE]=JSON.stringify(work,null,2);})}
             busy={lessonCheck.busy} progress={lessonCheck.progress} run={()=>{runtime.stop();void lessonCheck.run();}} cancel={lessonCheck.cancel}
             submit={()=>void submitLesson()} circuit={()=>{setLabTab('circuit');setMobileTab('lab');}} catalog={()=>openDialog("lessons")}
@@ -1319,10 +1391,12 @@ export default function App() {
         </div>
       )}
       {dialog && (
-        <Modal
+        <Modal key={dialog}
           title={
             {
-              'class-review':'URS · pregled predaja razreda',
+              start:'Početni izbornik',
+              paths:'Nastavne putanje',
+              'class-review':'Pregled predaja razreda',
               radio:"NRF24L01+ · dva programska čvora",
               new: "Novi projekt",
               board: "Pločica i jezik",
@@ -1337,20 +1411,32 @@ export default function App() {
               help: "Dobro došao u ESP32 Lab",
               system: "Status aplikacije i offline rad",
               import: "Uvezi projekt ili učeničku predaju",
-              lessons: "Nastavne vježbe · početni niz i URS zbirka",
+              lessons: "Katalog nastavnih vježbi",
             }[dialog]
           }
           close={() => {if(dialog==='class-review'&&reviewBusyRef.current)return;setDialog(null);}}
           large={dialog==='class-review'||dialog==='lessons'}
           wide={dialog === 'class-review' || dialog === "radio" || dialog === "arduino" || dialog === "board" || dialog === "matrix" || dialog === "new" || dialog === "projects" || dialog === "history" || dialog === "lessons" || dialog === 'system'}
         >
+          {dialog==='start' && <nav className="lesson-catalog lesson-cards" aria-label="Odaberi način rada">
+            <button className="lesson-card" onClick={()=>openCollection('intro')}><span><strong>Uvod</strong><small>Pet početnih vježbi od LED diode do regulatora.</small></span></button>
+            <button className="lesson-card" onClick={()=>openDialog('paths')}><span><strong>Nastavne putanje</strong><small>Laboratorijske vježbe po predmetima.</small></span></button>
+            <button className="lesson-card" onClick={()=>openCollection('urs')}><span><strong>Zbirka</strong><small>Pretraži sve projekte po temi, pločici ili jeziku.</small></span></button>
+          </nav>}
+          {dialog==='paths' && <nav className="lesson-catalog lesson-cards" aria-label="Odaberi predmet">
+            <button className="lesson-card" onClick={()=>openCollection('urs-lv')}><span><strong>URS</strong><small>Ugradbeni računalni sustavi · LV01–LV16 i LV15B · P1–P3</small></span></button>
+            {(['iot','us'] as const).map(track=><button className="lesson-card" key={track} onClick={()=>openCollection(track)}>{tracks[track]}</button>)}
+            <button onClick={()=>openDialog('start')}>Natrag na početni izbornik</button>
+          </nav>}
           {dialog==='class-review'&&<Suspense fallback={<p className="dialog-form">Učitavanje pregleda predaja…</p>}><ClassReviewPanel session={reviewSession} change={setReviewSession} busy={reviewBusy} setBusy={setReviewBusy} current={p} open={openClassSubmission}/></Suspense>}
           {dialog==='radio'&&<RadioPanel key={p.id} project={p} compiler={compiler} change={ws.change} save={ws.flush} create={async next=>{await ws.flush();runtime.stop();lessonCheck.cancel();await ws.add(next);}}/>}
           {dialog==='arduino'&&OFFLINE_AVR&&p.runtimeProfile.id==='arduino-avr'&&!p.radio&&<OfflineAvrPanel key={'offline-'+p.id} project={p} stop={()=>runtime.stop()} run={()=>{setDialog(null);void run();}}/>}
           {dialog==='arduino'&&<ArduinoBuildPanel offline={OFFLINE_AVR&&p.runtimeProfile.id==='arduino-avr'&&!p.radio} key={p.id} project={p} compiler={compiler} consoleText={runtime.runRevision===p.revision?runtime.consoleText:''} setLibraries={text=>{runtime.stop();ws.change('Odabrane Arduino biblioteke',n=>{n.files[AVR_LIBRARY_FILE]=text;});}} goTo={d=>{if(!Object.hasOwn(p.files,d.file))return;ws.change('Otvorena datoteka pogreške',n=>{n.settings.activeFile=d.file;});setReveal({path:d.file,line:d.line,column:d.column,token:Date.now()});setDialog(null);setMobileTab('code');}} importBuild={(text,input)=>{runtime.stop();const live=liveProject.current;if(!live||live.id!==p.id||JSON.stringify(buildInput(live))!==input)throw Error('Projekt je promijenjen.');if(readSchoolBinding(live)){if(readSchoolBinding(live)?.status==='locked')throw Error('Predaja je zaključana.');notify('Prijevod je spreman za pokretanje; školska revizija ostaje ista.');return;}const saved=ws.change('Preveden Arduino program',n=>{if(JSON.stringify(buildInput(n))!==input)throw Error('Projekt se promijenio tijekom prevođenja. Ponovi prevođenje.');n.files[buildFile(n)]=text;});if(!saved)throw Error('Rezultat nije spremljen u projekt. Provjeri veličinu i datoteke projekta.');preferStandard(live);notify('Prevedeni program spremljen je u projekt.');}}/>}
           {dialog === 'board' &&<BoardChangePanel project={p} busy={working} error={formError} create={(id,language)=>{setWorking(true);setFormError('');void (async()=>{try{const derived=deriveProject(p,id,language);await ws.flush();runtime.stop();lessonCheck.cancel();await ws.add(derived);setDialog(null);setLabTab('circuit');setMobileTab('lab');notify('Otvorena je izvedena kopija s novom pločicom.');}catch(e){setFormError((e as Error).message);}finally{setWorking(false);}})();}}/>}
           {dialog === 'matrix'&&<SupportMatrix board={p.board.id} language={p.language}/>}
-          {dialog === "lessons" && <LessonCatalog open={(id,solution)=>void selectLesson(id,solution)} openUrs={(lesson,variant,target,peer)=>void selectUrs(lesson,variant,target,peer)} initialTarget={targetForProject(p)} busy={working} reviewClass={()=>openDialog('class-review')}/>}
+          {dialog === "lessons" && <LessonCatalog openStandalone={selectStandalone} openLab={id=>void selectUrsLab(id)} initialLab={lab} initialCollection={chosenCollection??(lab?'urs-lv':activeTrack)}
+            initialExercise={useActiveExercise ? practice?.exercise??collection?.exercise : undefined}
+            initialEdition={useActiveExercise ? practice?.edition??(collection?'MicroPython':undefined) : undefined} simulate={key=>void selectPractice(key)} openPilot={(track,exercise)=>void selectPilot(track,exercise)} open={(id,solution)=>void selectLesson(id,solution)} openUrs={(lesson,variant,target,peer)=>void selectUrs(lesson,variant,target,peer)} initialTarget={targetForProject(p)} busy={working}/>}
           {dialog === 'system' && <SystemPanel offline={offline} busy={runtime.busy || lessonCheck.busy || working} saveStatus={saveLabels[ws.status]} update={updateApplication}/>}
           {[
             "new",
@@ -1538,7 +1624,7 @@ export default function App() {
                 <li>Klikni Pokreni i mijenjaj ulaze. U primjeru AHT10 promijeni temperaturu iznad 28 °C; sljedeće očitanje (svake 2 s) mijenja OLED i servo. Ispod 26 °C servo se vraća. Kartica Mjerenja sadrži očitanja, CSV izvoz i I2C zapis.</li>
                 <li>AHT10 koristi I2C0 na GPIO8/9, OLED I2C1 na GPIO10/11. VCC oba modula ide na 3V3; servo na 5 V i zajedničku masu. Pull-up otpornici od 4,7 kΩ uključeni su u modele modula i mogu se isključiti u svojstvima.</li>
                 <li>Upravljačke datoteke senzora, ssd1306.py, lcd1602.py i servo.py dio su odgovarajućih primjera. Primjenjuju se pri novom pokretanju kao i main.py. Promjena sklopa zaustavlja program; Reset vraća spremljeni početni okoliš.</li>
-                <li>Gumb Vježbe otvara pet postupnih zadataka. Na kartici Vježba pročitaj pojmove, sastavi i programiraj, pokreni Provjeri rad, unesi opažanja i preuzmi ZIP za predaju.</li>
+                <li>U izborniku Vježbe odaberi Zbirka za sve projekte ili URS za laboratorijske vježbe s tri izmjene koda. Za prvi rad s pločicom odaberi Početnih pet vježbi.</li>
                 <li>Pregled predaje omogućuje nastavniku da uveze paket i ponovi provjeru. Uvezeni lokalni zapis nije ovjerena ocjena; pregledaj i učenikova obrazloženja.</li>
               </ol>
               <p>
