@@ -1,4 +1,26 @@
-# Školska predaja za zbirke IoT i US
+# Školska predaja i automatsko ocjenjivanje
+
+U izdanju 0.16.0-beta.15 učenik može otvoriti URS upute ili mrežni preglednik u drugoj kartici. Naredbe i mjerenja pripadaju istom pokušaju. Spremanje pokusa, predaja i pregled bodova dostupni su u glavnoj kartici.
+
+U izdanju 0.16.0-beta.14 sve nove dodjele URS imaju deset pojedinačnih kriterija. P1 vrijedi do 3 boda, P2 do 3, a P3 do 4. Učenik u uputama i u Wordu vidi što simulator provjerava. Nastavnik u izvještaju vidi svaki dodijeljeni bod. Dodjele otvorene prije nadogradnje imaju svoju ranije objavljenu rubriku.
+
+U inačici 0.16.0-beta.13 V2.2 i V4.6 predlažu prvo prazno mjesto za novo pokretanje pločice. Dok je isto pokretanje aktivno, učenik može dopuniti njegovu snimku. Za drugu inačicu ponovno pokreće pločicu. Ako već ima sve tri snimke, izričito odabire onu koju želi zamijeniti. U starijem radu s ponovljenim pokretanjem učenik i nastavnik vide koja dva dijela koriste istu snimku. Priloženi Word i bodovi pripadaju odabranoj reviziji.
+
+U izdanju 0.16.0-beta.12 učenik prije zaključavanja vidi snimke koje traži njegova mrežna vježba. U V2.2 to su tri serije mjerenja, u V2.3 dva pokusa, a u V4.6 inačice A, B i C. Jedan spremljeni pokus dovoljan je za popis snimki u V2.1, V2.S, V2.4–V2.6 i V4.4–V4.5 s novim rubrikama. Učenik i nastavnik mogu otvoriti spremljeni isječak odabrane revizije. Naziv predloška za Word uključuje izdanje koje pripada dodjeli. Predani Word preuzima se zasebno uz zaključanu reviziju. Bodove i nastavničku korekciju prikazuje izvještaj o ocjenjivanju.
+
+U izdanju 0.16.0-beta.11 detalj mrežne vježbe u cjelini 2 prikazuje bodove uz mjerenje ili radnju koja ih donosi. U V2.2 tri serije intervala donose do 3, 2 i 1 boda. Dva osvježavanja istog uzorka i pokus na temperaturnim pragovima donose po još jedan bod, a odgovor do dva. U V2.3 HTTP pokus donosi do pet bodova, MQTT pokus do tri i odgovor do dva. Na probnoj provjeri učenik se može vratiti na nedovršeni dio. Snimljene isječke za Word može otvoriti iz upute. U nastavničkom pregledu pojedine stavke pripadaju rubrici dodijeljenoj uz rad.
+
+U izdanju 0.16.0-beta.10 učenik i nastavnik uz bodove vide koji je dio pokusa ostvaren. U V4.4 odvojeno se prikazuju naredbe i pokus s odgodom, a u V4.5 reakcija alarma i oporavak senzora. U V4.6 inačica A donosi do četiri boda, inačice B i C po dva te odgovor još dva. Nakon probne provjere gumb otvara prvu uputu za koju nedostaje dokaz. U školskom prikazu nastavnik i učenik mogu otvoriti pojedinačne kriterije spremljene revizije.
+
+Pri objavi nove inačice za sve vježbe predodabrana je automatska provjera. Nastavnik može prilagoditi postotne pragove ocjena 2–5 (početno 50, 65, 80 i 90). Školski servis provjerava spremljenu reviziju učenikova projekta. Za promijenjene programe C++ uključi izolirani školski prevoditelj. Postavke radnika i naredbe za pokretanje opisane su u odjeljku o automatskom bodovanju. Nove pragove i kriterije primjenjuješ objavom i dodjelom nove inačice.
+
+U inačici 0.16.0-beta.7 nove dodjele IoT V2.2 i V2.3 koriste radne listove v15. U V2.2 učenik u tri pokretanja mijenja interval u kodu, računa po dva razmaka i promatra LED te cilj na četiri temperature. U V2.3 povezuje HTTP zahtjev s potvrdom, provjerava promatranu oznaku i sprema zaseban rad u postojećem lokalnom MQTT modelu. Za mrežnu pripremu iz US V3.7 obje su HTTP vježbe dostupne iz iste putanje. Stare dodjele i raniji radni listovi ostaju dostupni u verziji u kojoj su dodijeljeni.
+
+U inačici 0.16.0-beta.6 nova dodjela IoT V2.1 koristi virtualnu HTTP uslugu u oba jezika. Učenik u Mreži uspoređuje tri uzorka (3 boda), prati OPEN, CLOSE i AUTO s potvrdama i izlazima (5 bodova) te odgovara na pitanje (2 boda). Odabir „Spremi pokus” čuva program, sklop i slijed radnji za probnu i službenu provjeru. „Kopiraj za Word” daje isječak za novi radni list v15. Školske dodjele iz ranijeg izdanja zadržavaju pohranjenu rubriku i svoj početni projekt.
+
+U inačici 0.16.0-beta.5 nove dodjele LV01 nude deset provjerljivih uvjeta. P1 i P2 donose po tri boda, a P3 četiri. U LV02 i LV07 tehnička oznaka prikaza sprema se uz program P1. Ranije objavljene dodjele koriste spremljenu rubriku i pragove.
+
+Učenik u IoT-u i US-u zabilježi početni i izmijenjeni pokus te odgovori na pitanje. U URS laboratorijskim vježbama spremi svaku od tri inačice programa. Probna provjera u pregledniku prikazuje ostvarene kriterije. Službeni rezultat vidi se u **Moji bodovi**, nastavničkom pregledu i izvozu po razredu. Tehnička pogreška servisa ostavlja ocjenu praznom. Opažanja na fizičkoj opremi nastavnik pregledava u priloženom Wordu.
 
 Nastavnik na stranici `school.html` odabere razred, objavi inačicu vježbe iz zbirke i dodijeli MicroPython ili Arduino. Učenik otvori dodjelu, preuzme odgovarajući radni list, upiše opažanja i priloži dokaze. Program izmijenjen u Thonnyju ili Arduino IDE-u može učitati u projekt prije zaključavanja. Pri završetku učenik prilaže popunjeni Word do 12 MiB ili izričito označava da dokazi nedostaju. Na fotografijama i u Wordu treba prethodno ukloniti lozinke, ključeve i druge privatne podatke.
 
@@ -105,12 +127,12 @@ Node.js 24 LTS, `npm ci`, zatim:
 npm run build:school
 ```
 
-Nastaje `release/Labosv2_0.14.12_24N_Skolski.zip` i raspakirani `.build/school-package/`. Paket sadrži:
+Nastaju `release/Labos_0.16.0_26N_Skolski.zip` i raspakirana mapa `.build/school-package/`. U paketu se nalaze sljedeće mape i datoteke.
 
 | Mapa | Namjena |
 | --- | --- |
 | `web/` | Jedini javni web-korijen: laboratorij, portal računa, resursi i PHP API. |
-| `catalog/` | Privatni školski katalog i 268 početnih predložaka; objava ih kopira u nepromjenjivu inačicu u bazi. |
+| `catalog/` | Privatni školski katalog s početnim projektima za svaku izvedbu. Pri dodjeli učeniku školski servis čuva objavljenu inačicu. |
 | `app/`, `migrations/` | Privatni PHP kod i verzionirane SQL migracije; nikada nisu web-korijen. |
 | `config/` | Primjer privatne konfiguracije bez ugrađene lozinke. |
 | `tools/` | CLI inventura te migracije i jednokratno stvaranje administratora. |
@@ -118,7 +140,7 @@ Nastaje `release/Labosv2_0.14.12_24N_Skolski.zip` i raspakirani `.build/school-p
 | `checker/` | Zaseban CLI dokaz izvršavanja; nema javne HTTP rute. |
 | `package-inventory.json` | Veličina i SHA-256 svake datoteke isporuke. |
 
-Za GitHub Pages koristi `npm run build:pages`. Zadana putanja je `/labos/`, a workflow preuzima ime repozitorija. GitHub Pages služi web simulator; školski PHP/MySQL pokreću se na školskom poslužitelju. Korijenski školski paket i Pages paket ne kopiraju se jedan preko drugoga.
+Glavni simulator dostupan je na putanji `/labos/`, a razvojna objava na `/labosv2/`. Za lokalnu izgradnju glavne objave pokreni `LAB_BASE_PATH=/labos/ npm run build:pages`. Za razvojnu objavu postavi `LAB_BASE_PATH=/labosv2/`. GitHub Pages služi web simulator; školski PHP/MySQL pokreću se na školskom poslužitelju. Korijenski školski paket i Pages paket ne kopiraju se jedan preko drugoga.
 
 ## Preduvjeti za poslužitelj
 

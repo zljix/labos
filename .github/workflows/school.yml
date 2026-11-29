@@ -138,7 +138,11 @@ jobs:
           console.log(JSON.stringify({status:result.status,diagnostic:result.diagnostic??null,toolchain:result.artifact?.toolchain??null}));
           if(result.status!=='compiled')process.exitCode=1;
           JS
-      - run: npm run build:school
+      - name: Izgradi školski paket
+        id: izdanje
+        run: |
+          node -p "'version=' + require('./school/release.json').version" >> "$GITHUB_OUTPUT"
+          npm run build:school
       - name: Provjeri PHP sintaksu
         run: find school -name '*.php' -print0 | xargs -0 -n1 php -l
       - run: npm run test:school-introductory
@@ -154,6 +158,7 @@ jobs:
           LAB_TEST_DB_DSN: mysql:host=127.0.0.1;port=3306;dbname=labosv2_test_collections;charset=utf8mb4
           LAB_TEST_DB_USER: labosv2_ci
       - run: npm run test:school-coverage
+      - run: LAB_ARDUINO_CLI="$(command -v arduino-cli)" npm run test:collection-grading
       - name: Provjeri potpuni 1-Wire prijenos i svježinu registra
         run: node --import tsx --test --test-name-pattern="24D telemetry|Match ROM|power cycle|missing external|active GPIO HIGH" verification/onewire.test.ts
       - name: Provjeri PHP/MySQL ugovore, S3 posao i zaštitu od ponovne uporabe rezultata
@@ -309,7 +314,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: Labosv2-24O-Dokazi
+          name: ${{ github.event.repository.name }}-${{ steps.izdanje.outputs.version }}-Dokazi
           path: |
             docs/stage24ab-evidence/
             docs/stage24c-evidence/
@@ -330,7 +335,7 @@ jobs:
           retention-days: 30
       - uses: actions/upload-artifact@v4
         with:
-          name: Labosv2-24O-Skolski-paket
+          name: ${{ github.event.repository.name }}-${{ steps.izdanje.outputs.version }}-Skolski-paket
           path: release/*.zip
           if-no-files-found: error
           retention-days: 30

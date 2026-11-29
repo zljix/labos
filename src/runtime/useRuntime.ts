@@ -13,6 +13,10 @@ import {AVRSession} from './avrSession';
 import {AVR_TARGETS} from '../../public/avr-contract.mjs';
 import {buildFile,validateArtifact,memoryDescription} from '../../public/arduino-contract.mjs';
 import {S3Session} from './s3Session';
+import {stationExercise,type StationView,type StationAction} from '../network/stationLab';
+import {isMqttProject, type MqttView, type MqttAction} from '../network/mqttLab';
+import {HttpSession} from '../network/httpSession';
+import {isHttpProject, type Action, type HttpView} from '../network/httpLab';
 export function useRuntime() {
   const [state, setState] = useState("idle"),
     [consoleText, setConsole] = useState(""),
@@ -23,6 +27,11 @@ export function useRuntime() {
     [liveInputs, setLiveInputs] = useState<Record<string, LiveInput>>({}),
     [runProjectId,setRunProjectId] = useState<string>(),
     [runRevision, setRunRevision] = useState<number>();
+  const [station,setStation]=useState<StationView>();
+  const [mqtt,setMqtt]=useState<MqttView>();
+  const [http,setHttp]=useState<HttpView>(), [httpBusy,setHttpBusy]=useState(false);
+  const runSource=useRef<Project|undefined>(undefined);
+  const runInputs=useRef<Record<string,LiveInput>>({});
   const sdMemory=useRef(new SDSessionMemory());
   const rtcMemory=useRef(new RTCSessionMemory());
   const session = useRef<RuntimeHandle>(undefined), launch = useRef(0), machine = useRef(""), pressed = useRef(false);
@@ -30,12 +39,14 @@ export function useRuntime() {
   function stop(keepResults = false) {
     ++launch.current;
     void session.current?.stop(); session.current = undefined;
-    setState("stopped"); if(!keepResults)setSimulation(undefined);setLiveInputs({});
+    setHttpBusy(false);setState("stopped"); if(!keepResults){setSimulation(undefined);setHttp(undefined);setMqtt(undefined);setStation(undefined);}setLiveInputs({});
   }
   async function run(p: Project, reset = false, offlineArtifact?: unknown) {
     const ticket = ++launch.current;
     void session.current?.stop(); session.current = undefined;
     if (reset) { pressed.current = false; setButton(false); }
+    setHttp(undefined);setMqtt(undefined);setStation(undefined);setHttpBusy(false);
+    runSource.current=undefined;runInputs.current={};
     setState("loading");setConsole("");setLed(false);setFrame([]);setSimulation(undefined);setLiveInputs({});setRunRevision(p.revision);setRunProjectId(p.id);
     try {
       const prototype=offlineArtifact!==undefined;
@@ -44,9 +55,14 @@ export function useRuntime() {
       const ready=OFFLINE_AVR&&prototype?p:await projectWithBuild(p);
       if(ticket!==launch.current)return;
       const snapshot = prepareRun(ready);
-      setLiveInputs({...rtcMemory.current.prepare(p,snapshot.circuit),...sdMemory.current.prepare(p,snapshot.circuit)});
+      runSource.current=ready;
+      runInputs.current={...rtcMemory.current.prepare(p,snapshot.circuit),...sdMemory.current.prepare(p,snapshot.circuit)};
+      setLiveInputs(runInputs.current);
       const observe=(event:any)=>{
         if(ticket!==launch.current)return;
+        if(event.type==='station'){setStation(event.view);setHttpBusy(event.busy);}
+        if(event.type==='mqtt'){setMqtt(event.view);setHttpBusy(event.busy);}
+        if(event.type==='http'){setHttp(event.view);setHttpBusy(event.busy);}
         if(event.type==='ready')setState('running');
         if(event.type==='console')append(event.text);
         if(event.type==='pins')setLed(!!event.pins[4]);
@@ -55,6 +71,12 @@ export function useRuntime() {
         if(event.type==='done')setState('done');
         if(event.type==='error'){append(event.message+'\n');setState('error');void session.current?.stop();}
       };
+      if(isHttpProject(snapshot.project) || isMqttProject(snapshot.project) || stationExercise(snapshot.project)){
+        const raw=snapshot.project.files[buildFile(snapshot.project)];
+        const artifact=snapshot.project.language==='arduino-cpp' ? await validateArtifact(snapshot.project,JSON.parse(raw||'null')) : undefined;
+        if(ticket===launch.current) session.current=new HttpSession(snapshot.project,artifact,observe);
+        return;
+      }
       if(snapshot.project.language==='arduino-cpp'){
         if(OFFLINE_AVR&&prototype){
           const artifact=await validateResult(offlineInput(snapshot.project),offlineArtifact);
@@ -87,14 +109,21 @@ export function useRuntime() {
       if (ticket === launch.current) { append((e as Error).message + "\n");setState("error"); }
     }
   }
+  function stopBoard() {
+    if (session.current instanceof HttpSession && (http || mqtt || station) && !httpBusy) {
+      session.current.input({http:{kind:'stop'}});
+      setState('stopped');
+    } else stop(true);
+  }
   function toggleButton() {
     pressed.current = !pressed.current;setButton(pressed.current);session.current?.input({button:pressed.current});
   }
   function input(component: string, values: LiveInput) {
     if (!session.current || !["loading","running","done"].includes(state)) return;
-    setLiveInputs(v=>({...v,[component]:{...v[component],...values}}));
+    runInputs.current={...runInputs.current,[component]:{...runInputs.current[component],...values}};
+    setLiveInputs(runInputs.current);
     session.current.input({component,...values});
   }
   useEffect(() => () => {++launch.current;void session.current?.stop();},[]);
-  return {state,busy:state === "loading" || state === "running",consoleText,led,button,frame,simulation,liveInputs,runProjectId,runRevision,run,stop,toggleButton,input,sendSerial:(serial:string)=>session.current?.input({serial}),clear:()=>setConsole("")};
+  return {state,stopBoard,http,mqtt,station,httpBusy,network:(action:Action|MqttAction|StationAction)=>{if(session.current instanceof HttpSession){if(action.kind==='next')setHttpBusy(true);session.current.input({http:action});}},runSource:runSource.current,runInputs:runInputs.current,busy:state === "loading" || state === "running",consoleText,led,button,frame,simulation,liveInputs,runProjectId,runRevision,run,stop,toggleButton,input,sendSerial:(serial:string)=>session.current?.input({serial}),clear:()=>setConsole("")};
 }

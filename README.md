@@ -1,6 +1,14 @@
-# Labos 0.16.0-beta.3 · Zbirka i laboratorijske vježbe
+# Labos 0.16.0-beta.15 · URS upute i mrežni preglednik u zasebnoj kartici
 
-U izborniku **Vježbe → Zbirka** pretraži sve ugrađene projekte po nazivu, temi, pločici i jeziku. Za rad redom po predmetu odaberi **Internet stvari** (24 vježbe) ili **Ugradbeni sustavi** (25 vježbi), pa MicroPython ili Arduino. Uz vježbu možeš preuzeti pripadajući učenički Word i početne datoteke. [Otvori Labos](https://zljix.github.io/labos/)
+U URS laboratorijskoj vježbi gumb **Otvori u novoj kartici** prikazuje uputu, kriterije i spremljene podzadatke P1–P3 uz kôd u glavnoj kartici. U mrežnim vježbama isti gumb u prikazu **Mreža** izdvaja HTTP preglednik ili nadzornu stranicu MQTT-a i školske postaje. Obje kartice upravljaju istim pokusom. Spremi pokus za provjeru u glavnoj kartici.
+
+Svih 17 laboratorijskih izvedbi URS, uključujući LV15B, sada daje do 10 pojedinačnih bodova. U vježbi otvori uvjete uz P1, P2 ili P3. Učenička i službena školska provjera izvode spremljene programe prema rubrici koja pripada zadatku.
+
+Školski katalog ima 138 vježbi i varijanti u 388 izvedbi. Pri objavi nove vježbe nastavniku se odabire automatska provjera. Učeniku se uz rezultat prikazuju ostvareni bodovi po kriteriju i ocjena od 1 do 5. Najmanje 50 %, 65 %, 80 % i 90 % redom daju ocjene 2, 3, 4 i 5. Nastavnik može promijeniti pragove pri objavi.
+
+U putanjama IoT i US zabilježi početni pokus (3 boda), izmijenjeni pokus (5 bodova) i odgovor na pitanje (2 boda). U laboratorijskim vježbama URS zasebno spremi programe P1, P2 i P3 (3, 3 i 4 boda). Gumb **Provjeri spremljene pokuse** daje probnu ocjenu. U školskoj dodjeli servis samostalno provjerava spremljenu reviziju. [Pregled kriterija po vježbi](https://zljix.github.io/labos/school-grading.html)
+
+U izborniku **Vježbe → Zbirka** pretraži sve ugrađene projekte po nazivu, temi, pločici i jeziku. Za rad redom po predmetu odaberi **Internet stvari** (24 vježbe) ili **Ugradbeni sustavi** (25 vježbi), pa MicroPython ili Arduino. Uz vježbu možeš preuzeti pripadajući učenički Word i početne datoteke. [Otvori Labos](https://zljix.github.io/labos/) · [Razvojna objava](https://zljix.github.io/labosv2/)
 
 U istom izborniku **URS** otvara izvorne radne listove LV01–LV16 i dodatnu LV15B. Svaka vježba povezuje početni program, simulaciju i tri izmjene koda. Učenik sprema svaku inačicu zasebno i kopira je u Word. LV16 koristi Structured Text, s virtualnim ulazima i izlazom motora.
 
@@ -271,14 +279,14 @@ npm ci
 npm run build:school
 ```
 
-Školski paket: `release/Labosv2_0.14.14_24P_Skolski.zip`. GitHub Actions objavljuje ga kao artefakt **Labosv2-24P-Paket-za-pregled**. Apache smije posluživati samo `web/` iz tog paketa. [Linux, Windows, privatna konfiguracija, migracije i početni administrator](school/README.md).
+Naredba izrađuje `release/Labos_0.16.0_26N_Skolski.zip`. Isto izdanje dostupno je i za [preuzimanje sa stranice Labosa](https://zljix.github.io/labos/paketi/Labos_IoT_US_skolska_predaja.zip). Apache smije posluživati samo `web/` iz tog paketa. [Linux, Windows, privatna konfiguracija, migracije i početni administrator](school/README.md).
 
 ```sh
-npm run build:pages
+LAB_BASE_PATH=/labos/ npm run build:pages
 npm run test:pages
 ```
 
-Pages izgradnja koristi `/labos/`; obična i školska izgradnja koriste `/`. Za Pages u postavkama repozitorija odaberi **Settings → Pages → Source: GitHub Actions**. PHP se ne izvršava na Pagesu.
+Za glavnu objavu koristi `/labos/`, a za razvojnu `/labosv2/`. GitHub Actions postavlja putanju prema nazivu repozitorija. Obična i školska izgradnja koriste `/`. Za Pages u postavkama repozitorija odaberi **Settings → Pages → Source: GitHub Actions**. PHP se ne izvršava na Pagesu.
 
 ## Provjere i nastavak razvoja
 
