@@ -12,7 +12,7 @@ function schoolCatalog(): array
 function publicCatalog(array $actor): array
 {
     requireStaff($actor); $catalog = schoolCatalog();
-    foreach ($catalog['entries'] as &$entry) unset($entry['templates']);
+    foreach ($catalog['entries'] as &$entry) unset($entry['templates'], $entry['templatesByProfile']);
     $catalog['gradingProfiles'] = gradingRegistry()['profiles'];
     return $catalog;
 }
@@ -70,12 +70,13 @@ function publishTask(\PDO $pdo, array $actor, array $body): array
         $entry['gradeScale'] = $scale;
     }
     $rubric = $profileId === null ? rubric($body['criteria'] ?? null, $entry) : gradingRubric($profileId, $key); $starters = [];
-    foreach ($entry['templates'] as $target => $filename) {
+    $templates = $entry['templatesByProfile'][$profileId ?? ''] ?? $entry['templates'];
+    foreach ($templates as $target => $filename) {
         // Paths come exclusively from the installed private catalogue.
         if (basename($filename) !== $filename || !str_ends_with($filename, '.json')) fail(503, 'catalog', 'Školski predložak nije valjan.');
         $starters[$target] = json_decode(file_get_contents(dirname(__DIR__) . '/catalog/' . $filename), false, 64, JSON_THROW_ON_ERROR);
     }
-    unset($entry['templates']); $entry['teacherNotes'] = $notes; $entry['sourceVersion'] = $catalog['sourceVersion'];
+    unset($entry['templates'], $entry['templatesByProfile']); $entry['teacherNotes'] = $notes; $entry['sourceVersion'] = $catalog['sourceVersion'];
     $json = fn($v) => json_encode($v, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
     $definition = $json($entry); $rubricJson = $json($rubric); $starterJson = $json($starters);
     $hash = hash('sha256', $definition . "\n" . $rubricJson . "\n" . $starterJson);
@@ -102,7 +103,7 @@ function deadline(mixed $value): ?string
 function createAssignment(\PDO $pdo, array $actor, array $body): array
 {
     requireStaff($actor); $versionId = targetId($body['taskVersionId'] ?? null); $target = $body['target'] ?? '';
-    if (!in_array($target, ['micropython', 's3-cpp', 'uno', 'nano'], true)) fail(422, 'target', 'Odaberi podržanu pločicu i jezik.');
+    if (!in_array($target, ['micropython', 's3-cpp', 'uno', 'nano', 'plc-lad', 'plc-fbd', 'plc-choice', 'postaja4'], true)) fail(422, 'target', 'Odaberi podržani cilj vježbe.');
     $due = deadline($body['dueAt'] ?? null);
     if (!is_bool($body['available'] ?? true)) fail(422, 'availability', 'Dostupnost mora biti da ili ne.');
     return transaction($pdo, function () use ($pdo, $actor, $body, $versionId, $target, $due) {
@@ -169,6 +170,7 @@ function setAssignmentAvailability(\PDO $pdo, array $actor, array $body): void
 // Restore only this known object field when reading legacy frozen templates.
 function repairStarterObjects(\stdClass $project): void
 {
+    if (($project->format ?? '') === 'labos-plc-panel') return;
     foreach ($project->circuit->components as $part) if ($part->properties === []) $part->properties = new \stdClass();
     if (isset($project->radio->peer)) repairStarterObjects($project->radio->peer);
 }

@@ -1,4 +1,36 @@
-# Labos 0.16.0-beta.15 · URS upute i mrežni preglednik u zasebnoj kartici
+# Labos 0.19.0-beta.5 · Trajanje dvosata u učionici
+
+Na školskoj stranici otvori **Izmjeri trajanje dvosata**. U obrascu nastavnik može zabilježiti četiri faze rada, mjesto na kojem je učeniku zatrebala pomoć i rezultat ponovljenog mjerenja nakon dorade upute. [Postupak za nastavnike](school/README.md)
+
+## Labos 0.19.0-beta.4 · Fizičke školske postaje
+
+Etapa 29D dodaje školske dodjele za 27 dvosata na postaji iz Interneta stvari 2 i 36 iz Ugradbenih sustava 2. Uz mjernu tablicu učenik predaje izračun, obrazloženje i dokaze iz konkretne vježbe. Postupak pregleda i dopune nalazi se u [školskom priručniku](school/README.md).
+
+## Labos 0.19.0-beta.3 · Školske dodjele četvrtog razreda
+
+Etapa 29C povezuje 57 simuliranih dvosata Interneta stvari 2 te 36 simuliranih i šest PLC dvosata Ugradbenih sustava 2 sa školskim dodjelama. Učenik na drugom računalu može nastaviti iz prethodne zaključane IoT predaje ili otvoriti primjer s dvama mjerenjima. Postupak je opisan u [školskom priručniku](school/README.md).
+
+## Labos 0.19.0-beta.2 · Školske dodjele trećeg razreda
+
+Školsko izdanje 29B (0.19.0-beta.2) obuhvaća svih 38 dvosata Interneta stvari 1 i svih 38 dvosata Ugradbenih sustava 1. Upute za pokretanje i školsko bodovanje nalaze se u [školskom priručniku](school/README.md).
+
+## Labos 0.18.0-beta.3 · Mjerenja i nastavak učeničkih projekata
+
+U **Internetu stvari 2** otvori **Nastavi projekt iz I5** na početku I6. Prenose se tvoj model, API, program ORM-a i SQLite baza sa zapisima. Na drugom računalu možeš učitati izvezeni JSON prethodne vježbe. Isti postupak vrijedi između svih susjednih vježbi od I1 do I14. Za novu vježbu snimi vlastite pokuse A i B.
+
+U putanjama za **3. razred** zabilježi očitanja uz sklop, predviđanje ADC-a, referentne točke ili stanje prototipa prije i nakon popravka. U V4.2 dopuni funkcije S1–S3 u svojoj biblioteci. Zatim provjeri kako isti kôd upravlja ventilom pri promjeni temperature u programu A i prema vremenskom rasporedu u B. Biblioteku možeš prenijeti u V4.3.
+
+U **Ugradbenim sustavima 2**, u U9 pokreni zadani niz i zabilježi A. Povećaj histerezu na 10 lx, ponovi niz i zabilježi B. Usporedi broj preklapanja i vrijeme između promjene ulaza i izlaza releja. Zapisnik u Wordu prikazuje oba traga i ima prostor za mjerenje na školskoj postaji.
+
+## Labos 0.18.0-beta.2 · Službeno bodovanje za IoT 2 i US 2
+
+Na školskoj instalaciji nove dodjele obiju putanja imaju rubriku od 10 bodova. Zabilježi pokus A, promijeni ulaz ili program, zabilježi B pa spremi školsku reviziju. U vježbi otvori **Moji bodovi** za rezultat po kriterijima.
+
+U početnom izborniku otvori **Nastavne putanje**, zatim odaberi predmet za **4. razred**. Internet stvari 2 sadrži 20 vježbi. Ugradbeni sustavi 2 sadrže 15 vježbi i pristup postojećem PLC panelu. Šest je vježbi zajedničko, a svaki predmet čuva zaseban učenički rad.
+
+Učenik može mijenjati program, pokrenuti pokus, usporediti rezultat sa zadanim kriterijima i spremiti rad u Word. U mrežnim vježbama provjerava svoj API pomoću simuliranog čvora i pregledava zapise u SQLite bazi. Pri školskoj predaji nastavnik pregledava zaključanu reviziju i dokument. U dijelu vježbi za 3. razred dostupne su mjerne sonde, proračun LDR djelila i dopunjavanje spoja.
+
+## Izdanje 0.16.0-beta.15 · URS upute i mrežni preglednik u zasebnoj kartici
 
 U URS laboratorijskoj vježbi gumb **Otvori u novoj kartici** prikazuje uputu, kriterije i spremljene podzadatke P1–P3 uz kôd u glavnoj kartici. U mrežnim vježbama isti gumb u prikazu **Mreža** izdvaja HTTP preglednik ili nadzornu stranicu MQTT-a i školske postaje. Obje kartice upravljaju istim pokusom. Spremi pokus za provjeru u glavnoj kartici.
 

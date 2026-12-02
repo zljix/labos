@@ -30,6 +30,35 @@ function accessibleAttempt(\PDO $pdo, array $actor, mixed $value): array
     return $row;
 }
 
+// A submission is immutable even when a teacher opens a new attempt.
+function previousProjectSnapshot(\PDO $pdo, int $attemptId, ?int $submissionId = null): ?array
+{
+    $sql = "SELECT s.id,s.revision,x.project FROM school_attempts current_work
+        JOIN class_assignments current_assignment ON current_assignment.id=current_work.assignment_id
+        JOIN task_versions target ON target.id=current_assignment.task_version_id
+        JOIN school_tasks current_task ON current_task.id=target.task_id
+        JOIN school_tasks prior_task ON prior_task.task_key=CONCAT('iot2/',JSON_UNQUOTE(JSON_EXTRACT(target.definition,'$.previousUnit')))
+        JOIN task_versions prior_version ON prior_version.task_id=prior_task.id
+        JOIN class_assignments prior_assignment ON prior_assignment.task_version_id=prior_version.id AND prior_assignment.class_id=current_assignment.class_id
+        JOIN school_attempts prior_work ON prior_work.assignment_id=prior_assignment.id AND prior_work.student_id=current_work.student_id
+        JOIN school_submissions s ON s.attempt_id=prior_work.id
+        JOIN work_snapshots x ON x.attempt_id=s.attempt_id AND x.revision=s.revision
+        WHERE current_work.id=? AND current_task.task_key LIKE 'iot2/I%' AND prior_work.status='locked'";
+    $params=[$attemptId];
+    if($submissionId!==null){$sql.=' AND s.id=?';$params[]=$submissionId;}
+    $row=query($pdo,$sql.' ORDER BY s.submitted_at DESC,s.id DESC LIMIT 1',$params)->fetch();
+    return $row ?: null;
+}
+
+function previousProject(\PDO $pdo, array $actor, mixed $attemptId): array
+{
+    if($actor['role']!=='student')fail(403,'student_required','Prijavi se kao učenik kojem pripada dodjela.');
+    $attempt=accessibleAttempt($pdo,$actor,$attemptId);
+    $row=previousProjectSnapshot($pdo,(int)$attempt['id']);
+    if(!$row)fail(404,'previous_project','Za prethodni dvosat još nema tvoje zaključane predaje u ovom razredu. Možeš učitati početni primjer.');
+    return ['submissionId'=>(int)$row['id'],'revision'=>(int)$row['revision'],'work'=>json_decode($row['project'],false,64,JSON_THROW_ON_ERROR)->work];
+}
+
 function readAttempt(\PDO $pdo, array $actor, mixed $value, mixed $revision = null): array
 {
     $row = accessibleAttempt($pdo, $actor, $value);
@@ -60,6 +89,11 @@ function applyWorkIdentity(\stdClass $p, string $studentName, string $className)
 
 function newAttemptDocument(\stdClass $p, array $assignment, string $studentName): string
 {
+    if (in_array($p->format ?? '', ['labos-plc-panel','labos-putanje4'], true)) {
+        $p->id = bin2hex(random_bytes(16));
+        $p->target = $assignment['target'];
+        return canonicalJson($p);
+    }
     $p->id = bin2hex(random_bytes(16)); $p->revision = 0;
     $p->createdAt = $p->updatedAt = gmdate('Y-m-d\TH:i:s\Z');
     unset($p->files->{'school-attempt.json'});
@@ -92,10 +126,164 @@ function beginAttempt(\PDO $pdo, array $actor, array $body): array
     });
 }
 
+function validatePlcWork(mixed $p, \stdClass $initial): void
+{
+    if (!$p instanceof \stdClass || strlen(canonicalJson($p)) > 524288) fail(422,'plc_project','Predaj PLC projekt do 512 KiB.');
+    foreach (['id','target','format','version','model','rubric','exercise'] as $key) {
+        if (($p->{$key} ?? null) !== $initial->{$key}) fail(422,'project_target','Rad mora pripadati ovoj dodjeli i modelu panela.');
+    }
+    if (!in_array($p->language ?? null,['LAD','FBD'],true) || ($initial->target !== 'plc-choice' && $initial->target !== 'plc-' . strtolower($p->language))) fail(422,'project_target','Odaberi jezik ove dodjele.');
+    $allowed = ['id','target','format','version','model','rubric','exercise','language','wires','program','prediction','events','series'];
+    if (array_diff(array_keys(get_object_vars($p)),$allowed)) fail(422,'plc_project','Snimka sadrži nepoznata polja.');
+    $list = fn($v, int $n) => is_array($v) && array_is_list($v) && count($v) <= $n;
+    if (!$list($p->wires ?? null,150) || !$list($p->program->lad ?? null,48) || !$list($p->program->fbd ?? null,160) || !$list($p->events ?? null,2400)) fail(422,'plc_project','Previše vodova, mreža, blokova ili radnji.');
+    foreach ($p->wires as $wire) {
+        if (!$list($wire,2) || count($wire)!==2 || !is_string($wire[0]) || !is_string($wire[1]) || $wire[0]===$wire[1] || max(strlen($wire[0]),strlen($wire[1]))>16) fail(422,'plc_wire','Provjeri krajeve spojnog voda.');
+    }
+    foreach ([$p->program->lad,$p->program->fbd] as $graph) {
+        $ids=[];
+        foreach ($graph as $part) {
+            if (!$part instanceof \stdClass || !is_string($part->id ?? null) || !preg_match('/^[A-Za-z][A-Za-z0-9_-]{0,31}$/D',$part->id) || isset($ids[$part->id])) fail(422,'plc_element','Oznake elemenata moraju biti valjane i jedinstvene.');
+            $ids[$part->id]=true;
+        }
+    }
+    foreach ($p->program->lad as $rung) {
+        if (!$list($rung->groups ?? null,24)) fail(422,'plc_rung','Neispravna LAD mreža.');
+        foreach ($rung->groups as $group) if (!$list($group,12)) fail(422,'plc_rung','Previše paralelnih kontakata.');
+    }
+    foreach ($p->program->fbd as $node) if (!$list($node->inputs ?? null,2)) fail(422,'plc_block','Provjeri priključke FBD bloka.');
+    $records=[$p->events];
+    if (isset($p->series)) {
+        if ($p->exercise!=='PLC10' || !$p->series instanceof \stdClass || array_diff(array_keys(get_object_vars($p->series)), ['normal','interrupted'])) fail(422,'plc_events','Neispravne spremljene serije.');
+        foreach ($p->series as $record) $records[]=$record;
+    }
+    foreach ($records as $record) {
+        if (!$list($record,2400)) fail(422,'plc_events','Predug zapis serije.');
+        $cycles=0;
+        foreach ($record as $event) {
+            if (!is_int($event->cycles ?? null) || $event->cycles<1 || !is_bool($event->controls->power ?? null)) fail(422,'plc_events','Zapis ciklusa nije valjan.');
+            $cycles+=$event->cycles;
+        }
+        if ($cycles>3600) fail(422,'plc_events','Predug pokus.');
+    }
+    if (!in_array($p->prediction->output ?? null,['','0','1'],true) || !in_array($p->prediction->lamp ?? null,['','0','1'],true) || !is_string($p->prediction->terminal ?? null) || strlen($p->prediction->terminal)>32) fail(422,'plc_project','Provjeri trajanje pokusa i odgovore dijagnostike.');
+}
+
 // Structural and size checks only. The snapshot is data, never evaluated here.
 // Behavioural grading and full simulator validation are separate authorities.
 function validateWorkProject(mixed $p, \stdClass $initial, int $depth = 0, int &$total = 0): void
 {
+    if (($initial->format ?? '') === 'labos-putanje4') {
+        if (!$p instanceof \stdClass || ($p->format ?? '') !== $initial->format || ($p->version ?? null) !== 1 ||
+            ($p->id ?? null) !== $initial->id || ($p->target ?? '') !== 'postaja4' || !($p->work ?? null) instanceof \stdClass)
+            fail(422,'project_target','Projekt mora pripadati dodijeljenoj postaji.');
+        $w = $p->work;
+        if (($w->format ?? null) !== 1 || ($w->path ?? '') !== $initial->work->path || ($w->unit ?? '') !== $initial->work->unit)
+            fail(422,'project_target','Snimka mora pripadati dodijeljenoj putanji i vježbi.');
+        if (str_starts_with($w->unit,'Š-')) {
+            $bench=$w->bench??null;
+            if(!$bench instanceof \stdClass || !is_array($bench->rows??null) || !array_is_list($bench->rows) ||
+                count($bench->rows)>24 || !is_string($bench->result??null) || strlen($bench->result)>160)
+                fail(422,'bench_table','Provjeri zapis mjerne tablice.');
+            foreach($bench->rows as $r)foreach(['label'=>480,'first'=>160,'second'=>160] as $k=>$max)
+                if(!is_string($r->$k??null)||strlen($r->$k)>$max)fail(422,'bench_row','Provjeri oznake i vrijednosti mjernih parova.');
+            foreach($bench->rows as $r)if(isset($r->observation)&&(!is_string($r->observation)||strlen($r->observation)>1600))
+                fail(422,'bench_row','Opažanje može imati do 400 znakova.');
+            $files=$w->attachments??[]; $names=[]; $total=0;
+            if(!is_array($files)||!array_is_list($files)||count($files)>12)fail(422,'bench_files','Dozvoljeno je najviše 12 priloga.');
+            foreach($files as $f){
+                $name=$f->name??null;$data=$f->data??null;$role=$f->role??'';
+                if(!is_string($name)||trim($name)===''||!preg_match('/^.{1,150}$/usD',$name)||in_array($name,['.','..'],true)||
+                    preg_match('~[\\\\/\x00-\x1f]~',$name)||isset($names[$name])||!is_string($role)||!preg_match('/^.{0,100}$/usD',$role)||
+                    !is_string($data)||strlen($data)>4194304)fail(422,'bench_file','Provjeri naziv, vrstu i sadržaj priloga.');
+                $decoded=base64_decode($data,true);
+                if($decoded===false||$decoded===''||base64_encode($decoded)!==$data)fail(422,'bench_file','Prilog je prazan ili neispravan.');
+                $total+=strlen($decoded);$names[$name]=true;
+            }
+            if($total>3145728)fail(413,'bench_files','Prilozi zajedno mogu zauzeti do 3 MiB.');
+        }
+        foreach (['source','model','api','orm','note'] as $name)
+            if (!is_string($w->$name ?? null) || strlen($w->$name) > 600000) fail(422,'project_files','Provjeri izvor i zaključak.');
+        foreach (['frames'=>200,'baseline'=>200,'logs'=>100,'checks'=>0] as $name=>$limit)
+            if (!is_array($w->$name ?? null) || !array_is_list($w->$name) || count($w->$name)>$limit) fail(422,'project_trace','Provjeri broj zapisa pokusa.');
+        if ($w->unit === 'Z2.2') {
+            if (property_exists($w,'prediction') && (!is_string($w->prediction) || !preg_match('/^.{0,2000}$/usD',$w->prediction)))
+                fail(422,'project_trace','Predviđanje može imati do 2000 znakova.');
+            if (property_exists($w,'temperatureB')) {
+                if (!is_array($w->temperatureB) || !array_is_list($w->temperatureB) || count($w->temperatureB)>200)
+                    fail(422,'project_trace','Provjeri zapis pokusa B.');
+                foreach ($w->temperatureB as $frame)
+                    if (!(($frame->input ?? null) instanceof \stdClass) || !(($frame->output ?? null) instanceof \stdClass))
+                        fail(422,'project_trace','U zapisu pokusa B nedostaju ulazi ili izlazi.');
+            }
+        }
+        if (!($w->inputs ?? null) instanceof \stdClass || !($w->request ?? null) instanceof \stdClass ||
+            !in_array($w->request->metoda ?? '', ['GET','POST','PUT','DELETE'], true) || !is_string($w->request->putanja ?? null) || !is_string($w->request->tekst ?? null))
+            fail(422,'project_request','Provjeri ulaze i zahtjev.');
+        if (in_array($w->unit,['Z5.1','Z5.2','Z5.4','U9.1','U9.2','U9.3'],true)) {
+            $s=$w->station??null;
+            if (!is_array($s->ops??null)||!array_is_list($s->ops)||count($s->ops)>80||!is_string($s->answer??null)||strlen($s->answer)>720)
+                fail(422,'project_trace','Provjeri zapis dvosata.');
+            foreach($s->ops as $o){
+                $rest=str_starts_with($w->unit,'Z');
+                $ok=match($o->kind??''){
+                    'send'=>$rest&&in_array($o->node??null,['P1','P2'],true)&&is_numeric($o->temp??null)&&!is_string($o->temp)&&is_finite($o->temp)&&is_numeric($o->rh??null)&&!is_string($o->rh)&&is_finite($o->rh)&&is_int($o->time??null)&&$o->time>=0&&$o->time<=9007199254740991,
+                    'get'=>$rest&&is_string($o->id??null)&&preg_match('/^[A-Za-z0-9-]{1,24}$/D',$o->id),
+                    'light'=>!$rest&&is_int($o->width??null)&&$o->width>=0&&$o->width<=20&&in_array($o->interval??null,[100,200,500],true)&&is_int($o->predicted??null)&&$o->predicted>=0&&$o->predicted<=20,
+                    default=>false
+                };
+                if(!$ok)fail(422,'project_trace','Nevaljan ulaz pokusa.');
+            }
+        }
+        if ($w->unit === 'Z5.3') {
+            if (!is_array($w->trials ?? null) || !array_is_list($w->trials) || count($w->trials) > 100 ||
+                !in_array($w->interpretation ?? null, ['', 'retained', 'replaced', 'removed'], true))
+                fail(422,'project_trace','Provjeri dnevnik i tumačenje pokusa.');
+            foreach ($w->trials as $trial) {
+                if (!$trial instanceof \stdClass || !in_array($trial->method ?? null, ['POST','GET'],true) ||
+                    (!is_int($trial->value ?? null) && !is_float($trial->value ?? null)) || !is_finite($trial->value) ||
+                    ($trial->method === 'GET' && (!is_int($trial->value) || $trial->value < 1 || $trial->value > 9007199254740991)) ||
+                    !in_array($trial->predictedStatus ?? null, [200,201,400,404],true) ||
+                    !is_int($trial->predictedCount ?? null) || $trial->predictedCount < 0 || $trial->predictedCount > 100)
+                    fail(422,'project_trace','Provjeri zahtjev i predviđanje u dnevniku.');
+            }
+        }
+        if (isset($w->experiments)) {
+            if (!$w->experiments instanceof \stdClass) fail(422,'project_experiment','Neispravan par pokusa.');
+            foreach ($w->experiments as $slot=>$e) {
+                if (!in_array($slot,['A','B'],true) || !$e instanceof \stdClass) fail(422,'project_experiment','Odaberi pokus A ili B.');
+                if (str_starts_with($w->unit,'I')) {
+                    if (($e->kind??'')!=='web' || !($e->request??null) instanceof \stdClass ||
+                        !in_array($e->request->metoda??'', ['GET','POST','PUT','DELETE'],true) ||
+                        !is_string($e->request->putanja??null) || strlen($e->request->putanja)>8192 ||
+                        !is_string($e->request->tekst??null) || strlen($e->request->tekst)>64000) fail(422,'project_experiment','Provjeri zahtjev spremljenog pokusa.');
+                    $fields=['model','api','orm'];
+                } else {
+                    if (($e->kind??'')!=='koraci' || !is_array($e->inputs??null) || !array_is_list($e->inputs) ||
+                        count($e->inputs)<1 || count($e->inputs)>200) fail(422,'project_experiment','Pokus treba imati od 1 do 200 koraka.');
+                    foreach ($e->inputs as $input) {
+                        if (!$input instanceof \stdClass || count(get_object_vars($input))>20) fail(422,'project_experiment','Nevaljani ulazi pokusa.');
+                        foreach ($input as $k=>$v) if (strlen($k)>256 || (is_string($v) ? strlen($v)>1024 : !(is_int($v)||is_float($v)||is_bool($v)||$v===null))) fail(422,'project_experiment','Nevaljana vrijednost ulaza pokusa.');
+                    }
+                    $fields=['source'];
+                }
+                foreach ($fields as $field) if (!is_string($e->$field??null) || strlen($e->$field)>600000) fail(422,'project_experiment','Provjeri izvor spremljenog pokusa.');
+            }
+        }
+        foreach (['bytes','importedStart'] as $field) {
+            if(!isset($w->$field))continue;
+            if($field==='importedStart' && ($w->unit!=='I6.1' || isset($w->previousSubmission)))
+                fail(422,'project_database','Odaberi jedan početni izvor projekta.');
+            if (!is_string($w->$field) || strlen($w->$field)>1398104) fail(422,'project_database','Baza je prevelika.');
+            $db=base64_decode($w->$field,true);
+            if ($db===false || !str_starts_with($db, "SQLite format 3\0") || strlen($db)>1048576) fail(422,'project_database','Nevaljana baza SQLite.');
+        }
+        return;
+    }
+    if (($initial->format ?? '') === 'labos-plc-panel') {
+        validatePlcWork($p, $initial);
+        return;
+    }
     if (!$p instanceof \stdClass || ($p->format ?? '') !== 'esp32-micropython-lab' || !in_array($p->schemaVersion ?? null, [3, 4], true)
         || ($p->id ?? null) !== $initial->id || !is_string($p->title ?? null) || trim($p->title) === '' || preg_match_all('/./us', $p->title) > 100
         || !is_int($p->revision ?? null) || $p->revision < 0 || $p->revision > 9007199254740991) fail(422, 'project', 'Projekt ili njegova oznaka nisu valjani.');
@@ -133,6 +321,18 @@ function validateWorkProject(mixed $p, \stdClass $initial, int $depth = 0, int &
     } elseif (isset($p->radio) || isset($initial->radio)) fail(422, 'project_radio', 'Sačuvaj oba čvora dodijeljene vježbe.');
 }
 
+function matchesCollectionPart(mixed $value, array $identities): bool
+{
+    if (in_array($value, $identities, true)) return true;
+    if (!is_string($value)) return false;
+    $part = json_decode($value);
+    if (!($part instanceof \stdClass) || ($part->track ?? null) !== 'iot' || ($part->exercise ?? null) !== 'V2.3'
+        || !in_array($part->networkMode ?? null, ['http', 'mqtt'], true)) return false;
+    unset($part->networkMode);
+    foreach ($identities as $identity) if (canonicalJson($part) === canonicalJson(json_decode($identity))) return true;
+    return false;
+}
+
 function saveAttempt(\PDO $pdo, array $actor, array $body): array
 {
     $prior = accessibleAttempt($pdo, $actor, $body['attemptId'] ?? null);
@@ -142,13 +342,29 @@ function saveAttempt(\PDO $pdo, array $actor, array $body): array
     $p = $body['project'] ?? null;
     $initial = json_decode(query($pdo, 'SELECT project FROM work_snapshots WHERE attempt_id=? AND revision=1', [$prior['id']])->fetchColumn(), false, 64, JSON_THROW_ON_ERROR);
     validateWorkProject($p, $initial);
+    if (($p->format ?? '')==='labos-putanje4' && isset($p->work->previousSubmission)) {
+        $id=$p->work->previousSubmission;
+        if(!is_int($id)||$id<1||!previousProjectSnapshot($pdo,(int)$prior['id'],$id))
+            fail(422,'previous_project','Prethodna predaja mora pripadati tvojoj vježbi i razredu.');
+    }
     if (isset($initial->files->{'zbirka.json'})) {
-        foreach (['zbirka.json','school-assignment.json'] as $field)
+        $manifest = $initial->files->{'godisnji-plan.json'} ?? null;
+        $fixed = ['school-assignment.json'];
+        if ($manifest !== null) {
+            $fixed[] = 'godisnji-plan.json';
+            $identities = json_decode($manifest, true, 16, JSON_THROW_ON_ERROR)['identities'];
+        } else {
+            $identities = [$initial->files->{'zbirka.json'}];
+        }
+        if (!matchesCollectionPart($p->files->{'zbirka.json'} ?? null, $identities))
+            fail(422,'collection_identity','Odabrani dio ne pripada dodijeljenom dvosatu.');
+        foreach ($fixed as $field)
             if (($p->files->{$field} ?? null) !== $initial->files->{$field}) fail(422,'collection_identity','Spremi sadržaj unutar dodijeljene zbirke i izvedbe.');
     }
-    unset($p->files->{'school-attempt.json'});
+    if (isset($p->files)) unset($p->files->{'school-attempt.json'});
     $document = canonicalJson($p); $hash = hash('sha256', $document);
-    if (strlen($document) > 3145728) fail(413, 'project_size', 'Snimka projekta prelazi 3 MiB.');
+    $limit=($initial->format??'')==='labos-putanje4' && str_starts_with($initial->work->unit,'Š-') ? 5242880 : 3145728;
+    if (strlen($document) > $limit) fail(413, 'project_size', 'Snimka projekta prelazi dopuštenu veličinu.');
     return transaction($pdo, function () use ($pdo, $actor, $prior, $expected, $key, $document, $hash) {
         $actor = lockActor($pdo, $actor); schoolClass($pdo, $actor, $prior['class_id'], false, true);
         $row = query($pdo, 'SELECT * FROM school_attempts WHERE id=? FOR UPDATE', [$prior['id']])->fetch();

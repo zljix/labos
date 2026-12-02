@@ -1,3 +1,5 @@
+import {assessYearTopic} from '../../src/putanje/yearTrials';
+import {assessNative} from '../../src/grading/pilotNative';
 import {stationVersion,stationBuildPaths} from '../../src/network/stationLab';
 import {mqttVersion} from '../../src/network/mqttLab';
 import {courseBuildPaths} from '../../src/network/coursePrograms';
@@ -20,7 +22,7 @@ interface Options {
   opt?: string;
   timeoutMs?: number;
 }
-export async function gradeCollection(key: string, project: Project, seed: string, options: Options, version: number) {
+export async function gradeCollection(key: string, project: Project, seed: string, options: Options, version: number, pilotKey?:string,annualId?:string,dependencyCheck=false) {
   const { root } = options,
     [set, id] = key.split('/');
   const cache = new Map<string, any>();
@@ -28,7 +30,7 @@ export async function gradeCollection(key: string, project: Project, seed: strin
     if (cache.has(hash)) return cache.get(hash);
     const rig = set === 'urs-lv' ? null : practices[id as ExerciseId].rig;
     const paths =
-      stationVersion(key)===version ? stationBuildPaths(id) : mqttVersion(key)===version && (id!=='V2.3' || index===1) ? ['pokusi/mqtt/pocetni.json'] : isHttpExercise(id) && (version===2 || version===3) ? courseBuildPaths(id,index,version) : rig === 'network'
+      (version===3 && /^(iot|us)\/V4\.[23]$/.test(key)) ? ['pokusi/biblioteka/pocetni-a.json','pokusi/biblioteka/pocetni-b.json'] : stationVersion(key)===version ? stationBuildPaths(id) : mqttVersion(key)===version && (id!=='V2.3' || index===1) ? ['pokusi/mqtt/pocetni.json'] : isHttpExercise(id) && (version===2 || version===3) ? courseBuildPaths(id,index,version) : rig === 'network'
         ? ['', '-mqtt', '-tcp'].map((s) => 'pokusi/network/pocetni' + s + '.json')
         : rig
           ? ['pokusi/' + rig + '/pocetni.json']
@@ -95,7 +97,9 @@ export async function gradeCollection(key: string, project: Project, seed: strin
     )) as CheckResult;
   }
   try {
-    return await assessCollection(key, project, check, version);
+    if(annualId)return await assessYearTopic(annualId,key,project,check,version,parseInt(seed.slice(0,8),16));
+    if(pilotKey)return await assessNative(pilotKey,project,check,parseInt(seed.slice(0,8),16),version,dependencyCheck);
+    return await assessCollection(key, project, check, version, parseInt(seed.slice(0,8),16));
   } catch (e) {
     const limit = ['EXECUTION_LIMIT', 'OUTPUT_LIMIT', 'MEMORY_LIMIT'].includes((e as any).code);
     return {

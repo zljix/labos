@@ -16,6 +16,11 @@ function collect(value:any){
 collect(JSON.parse(readFileSync('verification/fixtures/24o-report-samples.json','utf8')));
 // The V2.1 server report records ten earned points through criteria, without sample rows.
 reports.push(JSON.parse(readFileSync('verification/fixtures/26n-v21-report.json','utf8')));
+reports.push(JSON.parse(readFileSync('verification/fixtures/27a-plc02-report.json','utf8')));
+reports.push(JSON.parse(readFileSync('verification/fixtures/28c-us2-u9-report.json','utf8')));
+// Saved results of the school worker for the published worksheet and pilot starters.
+const worksheetReports = JSON.parse(readFileSync('verification/fixtures/28p-report-samples.json','utf8'));
+reports.push(...worksheetReports);
 test('renders saved reports from every published family using their recorded observations or criteria',()=>{
   assert(reports.length>=19);
   const families=new Set<string>();
@@ -26,12 +31,36 @@ test('renders saved reports from every published family using their recorded obs
     assert.equal(rows.length,report.samples?.length??0);
     const html=renderToStaticMarkup(<GradingReport grading={{points:report.points,maxPoints:report.maxPoints,status:report.status,report}}/>);
     assert(!/undefined|NaN|Infinity/.test(html),report.profileId);
+    if (worksheetReports.includes(report)) {
+      assert(report.criteria.length > 0);
+      assert.equal(report.criteria.reduce((sum:number, c:any) => sum + c.points, 0), report.points);
+      assert(html.includes(report.points + ' / ' + report.maxPoints + ' potvrđenih bodova'));
+      for (const criterion of report.criteria) {
+        assert(html.includes(renderToStaticMarkup(<>{criterion.description}</>)), criterion.id);
+        assert(html.includes(renderToStaticMarkup(<small>{criterion.explanation}</small>)), criterion.id);
+      }
+    }
     if(schema.kind==='collection'){
       assert.equal(report.points,10);
       assert.match(html,/10 \/ 10 potvrđenih bodova/);
       assert(!html.includes('Opažanja po scenarijima'));
       assert.equal(report.criteria.reduce((sum:number,c:any)=>sum+c.points,0),report.points);
       for(const c of report.criteria)assert(html.includes(c.description),c.id);
+    }
+    if(schema.kind==='plc-panel'){
+      assert.match(html,/9 \/ 10 potvrđenih bodova/);
+      assert.match(html,/Panel R4 · FBD/);
+      assert.equal(report.criteria.length,10);
+      assert.equal(report.criteria.filter((c:any)=>c.passed).length,9);
+      assert(!html.includes('Opažanja po scenarijima'));
+      for(const c of report.criteria)assert(html.includes(c.description),c.id);
+      assert.match(html,/H1 · očekivano 1, opaženo 0/);
+    }
+    if(schema.kind==='grade4-station'){
+      assert.match(html,/10 \/ 10 potvrđenih bodova/);
+      assert.deepEqual(report.criteria.map((criterion:any)=>criterion.points),[3,3,2,2]);
+      for(const criterion of report.criteria)assert(html.includes(criterion.description),criterion.id);
+      assert.match(html,/Broj preklapanja A → B: 5 → 3/);
     }
     for(const [i,row] of rows.entries())if(typeof report.samples[i]?.passed!=='boolean')assert.equal(row.status,'recorded');
   }

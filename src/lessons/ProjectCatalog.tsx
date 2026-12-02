@@ -1,14 +1,19 @@
+import {worksheetFor} from '../radni-listovi/catalog';
+import type {PathId} from '../grade4/catalog';
 import {useState} from 'react';
 import type {PracticeKey} from './collectionSimulation';
 import {findProjects, groupLabels, projects, targetLabels, type CatalogTarget, type ProjectGroup, type StandaloneKind} from './catalogProjects';
 import {UrsCatalog} from './UrsPanel';
 import {ursTargets, type UrsTarget} from './ursCatalog';
 import type {LabId} from './ursLab';
+import type {ExerciseId as PlcId} from '../plc/course';
 
 export interface ProjectActions {
   open:(id:string, solution?:boolean)=>void;
   openUrs:(lesson:string, variant:string, target:UrsTarget, peer:UrsTarget)=>void;
   openLab:(id:LabId)=>void;
+  openGrade4?:(path:PathId,id:string)=>void;
+  openPlc?:(id:PlcId,lang:'LAD'|'FBD')=>void;
   simulate:(practice:PracticeKey)=>void;
   openStandalone:(kind:StandaloneKind, id:string, target:UrsTarget, peer:UrsTarget)=>void;
 }
@@ -18,7 +23,7 @@ interface Props extends ProjectActions {
   courseMaterials:(practice:PracticeKey)=>void;
 }
 
-export function ProjectCatalog({busy, initialTarget, open, openUrs, openLab, simulate, openStandalone, courseMaterials}:Props) {
+export function ProjectCatalog({busy, initialTarget, open, openUrs, openLab, openPlc, openGrade4, simulate, openStandalone, courseMaterials}:Props) {
   const [query,setQuery] = useState('');
   const [group,setGroup] = useState<ProjectGroup|'all'>('all');
   const [board,setBoard] = useState<CatalogTarget|'all'>('all');
@@ -32,12 +37,15 @@ export function ProjectCatalog({busy, initialTarget, open, openUrs, openLab, sim
   const route = item?.route;
   const radio = route?.kind==='radio' || (route?.kind==='guided' && route.variant==='radio');
   const edition = target==='micropython' ? 'MicroPython' : 'Arduino';
-  const info = target && target!=='plc' ? item?.editions?.[target] : undefined;
+  const worksheet=item && worksheetFor(item.key);
+  const info = target && target!=='postaja4' && target!=='plc' && target!=='plc-lad' && target!=='plc-fbd' ? item?.editions?.[target] : undefined;
 
   function launch() {
     if (!route || !target) return;
     if (route.kind==='lab') return openLab(route.id);
-    if (target==='plc') return;
+    if (route.kind==='plc-panel') return openPlc?.(route.id,target==='plc-fbd'?'FBD':'LAD');
+    if (route.kind==='grade4') return openGrade4?.(route.path,route.id);
+    if (target==='postaja4'||target==='plc'||target==='plc-lad'||target==='plc-fbd') return;
     switch (route.kind) {
       case 'intro': return open(route.id);
       case 'guided': return openUrs(route.lesson,route.variant,target,peer);
@@ -68,13 +76,14 @@ export function ProjectCatalog({busy, initialTarget, open, openUrs, openLab, sim
         {Object.entries(groupLabels).map(([id,label])=>{
           const entries = matches.filter(p=>p.group===id);
           return entries.length>0 && <optgroup key={id} label={label}>{entries.map(p=>
-            <option key={p.key} value={p.key}>{p.title}</option>)}</optgroup>;
+            <option key={p.key} value={p.key}>{worksheetFor(p.key)?.code ? worksheetFor(p.key)!.code+' · ' : ''}{p.title}</option>)}</optgroup>;
         })}
       </select></label>
       <div className="variant-preview">
         <span className="lesson-kicker">{groupLabels[item.group]}</span>
         <h4>{info?.title ?? item.title}</h4>
         <p>{info?.hint ?? item.description}</p>
+        {worksheet&&<p>Radni list <strong>{worksheet.code} · {worksheet.title}</strong> · 90 min</p>}
         {route.kind==='lab' && <p>Tri podzadatka izmjene koda · P1, P2 i P3.</p>}
         <div className="project-targets">
           {board==='all' && item.targets.length>1 ?

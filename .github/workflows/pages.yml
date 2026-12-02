@@ -39,6 +39,8 @@ jobs:
         run: git diff --exit-code -- prototypes/avr-offline/runtime-manifest.json prototypes/avr-offline/packed-manifest.json prototypes/avr-offline/core-build-manifest.json prototypes/avr-offline/library-build-manifest.json
       - name: Provjeri datoteke, kartice i radni prostor
         run: npm run test:workspace
+      - run: npm run test:plc
+      - run: npm run test:putanje4
       - run: npm run test:school-pilot
       - run: npm run test:offline-ui
       - run: node --test verification/offline-storage.test.mjs
@@ -66,7 +68,7 @@ jobs:
           npm run test:compiler-ui
       - name: Izgradi prethodno javno izdanje za provjeru nadogradnje
         env:
-          PRETHODNA_OBJAVA: ${{ github.event.repository.name == 'labos' && '618117b63e90d70e4efcdff6588297d04ec766cc' || 'c1ca472b7ba0021fa7d932ca466db6d13ea27901' }}
+          PRETHODNA_OBJAVA: ${{ github.event.repository.name == 'labos' && '42489aa093b037565212c6bcb1af473bbe76693b' || '1f7ac3370e3b1f2a10d66f36001364112cf5a383' }}
           LAB_BASE_PATH: /${{ github.event.repository.name }}/
         run: |
           git fetch --depth=1 origin "$PRETHODNA_OBJAVA"
@@ -118,6 +120,11 @@ jobs:
           test "${#packages[@]}" -eq 1
           unzip -tq "${packages[0]}"
           cp "${packages[0]}" .build/pages-public/paketi/Labos_IoT_US_skolska_predaja.zip
+      - name: Provjeri PLC pilot i oba zapisnika bez mreže u Chromiumovu pregledniku i WebKitu
+        run: |
+          node --test verification/grade4-browser.test.mjs
+          node --test verification/plc-pilot-ui.test.mjs
+          LAB_BROWSER_ENGINE=webkit node --test verification/plc-pilot-ui.test.mjs
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v4
         with:

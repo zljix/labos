@@ -1,3 +1,9 @@
+import {readSchoolAssignment} from '../platform/SchoolAssignment';
+import {assessYearTopic} from '../putanje/yearTrials';
+import {assessYear} from '../putanje/yearGrading';
+import {annualContext} from '../putanje/yearProject';
+import {nativeId} from '../dvosati/native';
+import {assessNative} from './pilotNative';
 import {stationVersion,stationBuildPaths} from '../network/stationLab';
 import {mqttVersion} from '../network/mqttLab';
 import {courseBuildPaths} from '../network/coursePrograms';
@@ -55,7 +61,7 @@ async function localTrial(
     if (!artifact) {
       const rig = group === 'urs-lv' ? null : practices[id as ExerciseId].rig;
       const paths =
-        stationVersion(t.key)===t.version ? stationBuildPaths(id) : mqttVersion(t.key)===t.version && (id!=='V2.3' || t.index===1) ? ['pokusi/mqtt/pocetni.json'] : isHttpExercise(id) && (t.version===2 || t.version===3) ? courseBuildPaths(id,t.index,t.version) : rig === 'network'
+        (t.version===3 && /^(iot|us)\/V4\.[23]$/.test(t.key)) ? ['pokusi/biblioteka/pocetni-a.json','pokusi/biblioteka/pocetni-b.json'] : stationVersion(t.key)===t.version ? stationBuildPaths(id) : mqttVersion(t.key)===t.version && (id!=='V2.3' || t.index===1) ? ['pokusi/mqtt/pocetni.json'] : isHttpExercise(id) && (t.version===2 || t.version===3) ? courseBuildPaths(id,t.index,t.version) : rig === 'network'
           ? ['', '-mqtt', '-tcp'].map((s) => 'pokusi/network/pocetni' + s + '.json')
           : rig
             ? ['pokusi/' + rig + '/pocetni.json']
@@ -71,7 +77,7 @@ async function localTrial(
         }
       }
     }
-    if (!artifact && (t.ledProbe || t.libraryB === false || t.functionProbe)) {
+    if (!artifact && (t.yearProbe || t.ledProbe || t.libraryB === false || t.functionProbe || t.studentRun || t.firstEvidence || t.pilotTest)) {
       signal.throwIfAborted();
       const avr=t.project.runtimeProfile.id==='arduino-avr';
       const bound=original.files['school-attempt.json'];
@@ -127,7 +133,14 @@ async function localTrial(
     worker.postMessage({ trial: t, artifact, seed });
   });
 }
-export function localAssessment(key: string, p: Project, signal: AbortSignal, version: number, compiler?: Pick<ArduinoCompiler, 'compile' | 'cancel' | 'mode' | 'connection'>) {
+export async function localAssessment(key: string, p: Project, signal: AbortSignal, version: number, compiler?: Pick<ArduinoCompiler, 'compile' | 'cancel' | 'mode' | 'connection'>) {
   const seed = crypto.getRandomValues(new Uint32Array(1))[0];
+  const year=annualContext(p);
+  if(year)return assessYear(year.key,p,(parent,part,v)=>{
+    const original=p.files['school-attempt.json']?{...part,files:{...part.files,'school-attempt.json':p.files['school-attempt.json']}}:part;
+    return assessYearTopic(year.lesson.id,parent,part,t=>localTrial(t,original,seed,signal,compiler),v,seed);
+  });
+  const pilot=nativeId(p);
+  if(pilot){const report=await assessNative(key.split('/')[0]+'/'+pilot,p,t=>localTrial(t,p,seed,signal,compiler),seed,version,!readSchoolAssignment(p)?.task?.rubric?.profileId?.startsWith('28E-'));if(!report.criteria)throw Error(report.message);return {...report,criteria:report.criteria,maxPoints:10};}
   return assessCollection(key, p, (t) => localTrial(t, p, seed, signal, compiler), version);
 }

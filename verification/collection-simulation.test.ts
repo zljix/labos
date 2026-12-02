@@ -35,7 +35,7 @@ for(const entry of catalog.filter((e:any)=>['iot','us'].includes(e.set))){
     const rig=practices[entry.lessonId as ExerciseId].rig;
     const circuit=compileCircuit(p.circuit);
     test(entry.key+' '+edition+' opens the matching validated project',async()=>{
-      assert.equal(k.track,entry.set);assert.equal(k.exercise,entry.lessonId);
+      assert.equal(k.track,entry.key==='us/US1-20'?'iot':entry.set);assert.equal(k.exercise,entry.lessonId);
       assert.equal(k.edition,edition==='micropython'?'MicroPython':'Arduino');
       assert.deepEqual(checkCircuit(p.circuit).diagnostics.map(d=>d.code),rig==='console'?['empty']:[]);
       if(edition==='s3-cpp')await validateArtifact(p,JSON.parse(p.files['s3-build.json']));
@@ -50,12 +50,15 @@ for(const entry of catalog.filter((e:any)=>['iot','us'].includes(e.set))){
         await execFileAsync(process.execPath,['--import','tsx',networkCase,root+file],{timeout:45000,killSignal:'SIGKILL'});
         return;
       }
-      const expected=markers[rig];
+      const workshop = Boolean(p.files['vent_model_ucenik.py'] || p.files['VentModelUcenik.cpp']);
+      const incomplete = workshop && edition==='micropython';
+      const expected= workshop ? (incomplete ? 'Dopuni biblioteku:' : 'Program A') : markers[rig];
       if(edition==='micropython'){
         const s=new Session(worker,machine,source,{circuit},()=>{},p.files);
         try{
           await s.wait((v:any)=>v.status==='error'||v.text.includes(expected)||/Pogreska|GRESKA/.test(v.text),15000);
-          assert.equal(s.status,'running',JSON.stringify(s.events.at(-1)));
+          if(incomplete) assert.notEqual(s.status,'error');
+          else assert.equal(s.status,'running',JSON.stringify(s.events.at(-1)));
           assert(s.text.includes(expected),s.text);
           if(rig==='model'){
             s.input({component:'ds1',temperature:30});
