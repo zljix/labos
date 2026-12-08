@@ -6,11 +6,14 @@ import type {Project} from '../project/model';
 import {cleanCollectionSources} from './collectionPrivacy';
 import type {SchoolWorkState} from './schoolSync';
 
-export const isCollectionTask=(definition:any)=>['iot','us','urs-lv','izborni','plc-r4'].includes(definition?.set);
+export const isCollectionTask=(definition:any)=>['iot','us','urs-lv','izborni','plc-r4','plc-r5'].includes(definition?.set);
 
 export function WordReceipt({work}:{work:SchoolWorkState}){
   const submitted=work.submission;
-  if(!submitted||submitted.revision!==work.snapshot.revision||!isCollectionTask(work.assignment?.task?.definition))return null;
+  const definition=work.assignment?.task?.definition;
+  const grade4=definition?.set==='us2' || definition?.set==='iot2';
+  if(!submitted||submitted.revision!==work.snapshot.revision||(!isCollectionTask(definition) && !grade4))return null;
+  if(grade4 && !submitted.word)return null;
   return submitted.word?<p><a download href={appAsset('api/index.php?action=submission-word&id='+work.attempt.id+'&revision='+submitted.revision)}>Preuzmi predani Word · {submitted.word.name}</a> · revizija {submitted.revision}</p>
     :<p><strong>Za dopunu</strong> · uz ovu zaključanu reviziju nedostaje učenički Word s dokazima.</p>;
 }

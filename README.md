@@ -1,4 +1,8 @@
-# Labos 0.19.0-beta.5 · Trajanje dvosata u učionici
+# Labos – virtualni laboratorij
+
+Sve aktivne vježbe izvode se isključivo u simulatorima. IoT 2 nudi 84, a US 2 78 simuliranih dvosata po 90 minuta. U putanji IoT 2 nastavni su izvori povezani s vježbama i završnim projektima pet cjelina. Fizičke postaje iz ranijih izdanja više se ne nude za novo izvođenje ni dodjelu. Njihovi prethodno spremljeni radovi i ocjene ostaju u arhivi. U nastavku je povijest ranijih izdanja.
+
+## Labos 0.19.0-beta.5 · Trajanje dvosata u učionici
 
 Na školskoj stranici otvori **Izmjeri trajanje dvosata**. U obrascu nastavnik može zabilježiti četiri faze rada, mjesto na kojem je učeniku zatrebala pomoć i rezultat ponovljenog mjerenja nakon dorade upute. [Postupak za nastavnike](school/README.md)
 
@@ -20,7 +24,7 @@ U **Internetu stvari 2** otvori **Nastavi projekt iz I5** na početku I6. Prenos
 
 U putanjama za **3. razred** zabilježi očitanja uz sklop, predviđanje ADC-a, referentne točke ili stanje prototipa prije i nakon popravka. U V4.2 dopuni funkcije S1–S3 u svojoj biblioteci. Zatim provjeri kako isti kôd upravlja ventilom pri promjeni temperature u programu A i prema vremenskom rasporedu u B. Biblioteku možeš prenijeti u V4.3.
 
-U **Ugradbenim sustavima 2**, u U9 pokreni zadani niz i zabilježi A. Povećaj histerezu na 10 lx, ponovi niz i zabilježi B. Usporedi broj preklapanja i vrijeme između promjene ulaza i izlaza releja. Zapisnik u Wordu prikazuje oba traga i ima prostor za mjerenje na školskoj postaji.
+U **Ugradbenim sustavima 2**, u U9 pokreni zadani niz i zabilježi A. Povećaj histerezu na 10 lx, ponovi niz i zabilježi B. Usporedi broj preklapanja i vrijeme između promjene ulaza i izlaza releja. Zapisnik u Wordu prikazuje oba simulacijska traga.
 
 ## Labos 0.18.0-beta.2 · Službeno bodovanje za IoT 2 i US 2
 
@@ -296,13 +300,15 @@ Središnje spremanje dodijeljenih vježbi i nastavnički pregled sada su dostupn
 
 ## Pokretanje i izgradnja
 
-Gotova korijenska aplikacija u `dist/` pokreće se uz Node.js 22+:
+U klonu koristi Node.js 24. Jednom izgradi lokalnu aplikaciju. Pokretač provjerava sadržaj paketa prije svakog otvaranja.
 
 ```sh
+npm ci
+npm run build
 node start-local.mjs
 ```
 
-Otvori http://127.0.0.1:4173/. Windows: `Pokreni.cmd`. Učenički projekti spremaju se u pregledniku; pri prelasku s labos na labosv2 prenesi rad ZIP/JSON izvozom.
+U raspakiranom lokalnom ZIP-u dovoljan je Node.js 22+ i pokretanje bez mreže. Otvori http://127.0.0.1:4173/. Windows: `Pokreni.cmd`. Učenički projekti spremaju se u pregledniku; pri prelasku s labos na labosv2 prenesi rad ZIP/JSON izvozom.
 
 Za razvoj i školski paket koristi Node.js 24 LTS:
 

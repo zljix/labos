@@ -109,9 +109,14 @@ test('23C classes, admission, immutable tasks and assignments against real PHP/M
   });
   await t.test('school catalogue includes all URS, introductory and PLC assignments without exposing template paths',async()=>{
     const catalog=(await expect(teacher.client.call('catalog'),200)).catalog;
-    assert.equal(catalog.entries.length,432);
+    const coverage = JSON.parse(readFileSync('public/school-grading-support.json', 'utf8'));
+    const publishedRows = [...coverage.rows, ...coverage.introductory, ...coverage.collections];
+    const activeKeys = new Set(publishedRows.map(row => row.taskKey));
+    assert.deepEqual(catalog.entries.map(entry => entry.key).sort(), [...activeKeys].sort());
     const plcEntries=catalog.entries.filter(e=>e.set==='plc-r4');
     assert.equal(plcEntries.length,10);
+    const r5Entries=catalog.entries.filter(e=>e.set==='plc-r5');assert.equal(r5Entries.length,6);
+    for(const entry of r5Entries)assert.deepEqual(entry.targets,['plc-lad','plc-fbd','plc-choice']);
     for(const entry of plcEntries)assert.deepEqual(entry.targets,['plc-lad','plc-fbd','plc-choice']);
     assert.equal(catalog.entries.filter(e=>e.set==='urs-lv').length,17);assert.equal(catalog.entries.filter(e=>e.set==='urs').reduce((n,e)=>n+e.targets.length,0),268);assert.equal(catalog.entries.filter(e=>e.set==='introductory').length,5);assert(catalog.entries.every(e=>!e.templates));
     await expect(student.client.call('catalog'),403);await expect(student.client.call('task-versions'),403);

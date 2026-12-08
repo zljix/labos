@@ -3,13 +3,14 @@ import {yearCoverageCsv} from './year-school-coverage';
 import {worksheetWord} from '../src/radni-listovi/word';
 import {createStandalone,projects} from '../src/lessons/catalogProjects';
 import {worksheetFor,starterCodes,starterFile,stages} from '../src/radni-listovi/catalog';
-import {assignableUnits,pathNames} from '../src/grade4/catalog';
+import {activeAssignableUnits,pathNames} from '../src/grade4/catalog';
 import {fresh,previousProjectUnit} from '../src/grade4/drafts';
 import {documentOf} from '../src/grade4/school';
 import {schoolCollections} from './collection-school-starters';
 import {planFor} from '../src/plc/lessonPlan';
 import {course,diagnostics} from '../src/plc/course';
 import {blankProject} from '../src/plc/project';
+import {createR5Project,r5Course,r5LessonSteps} from '../src/plc/profiles/course-r5';
 import {teachingLesson,URS_GUIDE_VERSION} from '../src/lessons/ursTeaching';
 import {investigationAdvice,schoolInvestigationAdvice} from '../src/lessons/workflow';
 import {readFileSync,writeFileSync,mkdirSync,rmSync} from 'node:fs';
@@ -97,7 +98,7 @@ try {
       criteria:[sheet.proof],targets,templates,wordHashes,gradingSupport:Object.fromEntries(targets.map(t=>[t,gradingSupport(key,t)]))});
   }
   for (const path of ['iot2','us2'] as const) {
-    for (const u of assignableUnits(path)) {
+    for (const u of activeAssignableUnits(path)) {
       const key=stationKey(path,u.id), spec=benchSpec(u.id),filename=key.replace('/','-')+'.json';
       writeFileSync(resolve(directory,filename),JSON.stringify(documentOf(fresh(path,u.id),'starter-'+path+'-'+u.id)));
       entries.push({set:path,key,lessonId:u.id,variantId:u.id,code:u.id,title:pathNames[path]+' · 4. razred',
@@ -120,6 +121,23 @@ try {
       concepts:plan.parts.map(p=>[p.label+' · '+p.title+' · '+p.minutes+' min',p.activity+' '+p.evidence]),
       change:diagnostic.change,fault:diagnostic.task,
       expected:lesson.task,questions:[diagnostic.task],criteria:support.criteria.map(c=>c.description),targets,templates,wordHashes:[],
+      gradingSupport:Object.fromEntries(targets.map(t=>[t,gradingSupport(key,t)]))});
+  }
+  for(const lesson of r5Course){
+    const key='plc-r5/'+lesson.id,targets=['plc-lad','plc-fbd','plc-choice'],templates:Record<string,string>={};
+    for(const target of targets){
+      const filename='R5-'+lesson.id+'-'+target+'.json';
+      writeFileSync(resolve(directory,filename),JSON.stringify(createR5Project(lesson.id,target==='plc-fbd'?'FBD':'LAD')));
+      templates[target]=filename;
+    }
+    const support=gradingSupport(key,targets[0]),diagnostic=diagnostics[lesson.id];
+    entries.push({set:'plc-r5',key,lessonId:lesson.id,variantId:lesson.id,code:lesson.id,
+      title:'PLC-700 R5 · '+lesson.title,variantTitle:lesson.title,goal:lesson.task,minutes:90,
+      before:'CPU 1214C AC/DC/RLY · KTP700 Basic PN · virtualni ciklus 100 ms. '+lesson.task,
+      concepts:r5LessonSteps.map(step=>[step.title+' · '+step.minutes+' min',step.activity]),
+      change:'A: '+lesson.A+' B: '+lesson.B+' '+lesson.extra,fault:diagnostic.task,expected:lesson.task,
+      questions:[diagnostic.task,'Usporedi oba traga i obrazloži prvi razlaz.'],
+      criteria:support.criteria.map(c=>c.description),targets,templates,wordHashes:[],
       gradingSupport:Object.fromEntries(targets.map(t=>[t,gradingSupport(key,t)]))});
   }
 }finally{globalThis.fetch=originalFetch;}
