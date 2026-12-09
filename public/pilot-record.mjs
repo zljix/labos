@@ -45,7 +45,7 @@ export function phaseDifference(value,planned){
  return minutes===null?null:(Math.round(minutes*10)-planned*10)/10;
 }
 const limits={participant:80,date:10,appVersion:80,computer:300,browser:200,minutes:10,assistance:6000,issues:6000,measurements:6000,conclusion:6000};
-const choices={recordKind:['unselected','pupil','device','development'],input:['Miš i tipkovnica','Samo tipkovnica','Dodir'],target:['micropython','s3-cpp','uno','nano','plc-lad','plc-fbd','web-project','physical','temperature-series','network-link'],peer:['none','micropython','s3-cpp','uno','nano'],outcome:['unconfirmed','independent','assisted','blocked'],offlineMethod:['untried','pwa','local-http']};
+const choices={recordKind:['unselected','pupil','device','development'],input:['Miš i tipkovnica','Samo tipkovnica','Dodir'],target:['micropython','s3-cpp','uno','nano','plc-lad','plc-fbd','web-project','physical','temperature-series','network-link','lighting'],peer:['none','micropython','s3-cpp','uno','nano'],outcome:['unconfirmed','independent','assisted','blocked'],offlineMethod:['untried','pwa','local-http']};
 const object=v=>v!==null&&typeof v==='object'&&!Array.isArray(v);
 export function pilotObservations(input,lessons,readArchive=false){
  if(!object(input))throw Error('Zapis nema objekt opažanja.');

@@ -67,11 +67,23 @@ test('generated page exposes record recovery and all offline assets without inli
 test('all active classroom samples require four observed phases and retain separate outcomes and repeats',async()=>{
  const {pilotSamples,measuredSample}=await import('../public/pilot-record.mjs');
  const samples={...config,lessons:pilotSamples.map(s=>s.key)};
- assert.equal(new Set(samples.lessons).size,13);
+ assert.equal(pilotSamples.length,14);
+ assert.equal(new Set(samples.lessons).size,pilotSamples.length);
+ assert.deepEqual(pilotSamples.find(s=>s.key==='us2/U8.5')?.targets,['lighting']);
  assert(pilotSamples.every(sample => !sample.targets.includes('physical')));
  const page = readFileSync('public/pilot.html','utf8');
  assert(!page.includes('<option value="physical">'));
  assert(!page.includes('<option value="iot2/S-Z1.1">'));
+ for(const sample of pilotSamples){
+   assert(page.includes('<option value="'+sample.key+'">'), 'Nedostaje odabir pilota '+sample.key);
+   for(const target of sample.targets){
+     assert(page.includes('<option value="'+target+'">'), 'Nedostaje odabir cilja '+target);
+     const data={...completed(),lesson:sample.key,target,reading:'10',execution:'40',independent:'25',handover:'15'};
+     const saved=createPilotRecord(data,samples,stamp);
+     assert.deepEqual(importPilotRecord(JSON.stringify(saved),samples.lessons).observations,saved.observations);
+   }
+ }
+ assert.throws(()=>createPilotRecord({...completed(),target:'lighting'},config,stamp));
  for(const sample of pilotSamples){
    const data={...completed(),lesson:sample.key,target:sample.targets[0],reading:'12,5',execution:'37.5',independent:'40',handover:'0'};
    const record=createPilotRecord(data,samples,stamp);
