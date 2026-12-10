@@ -2,10 +2,16 @@
 declare(strict_types=1);
 namespace Labos;
 
+function retiredPlcTask(array $definition): bool
+{
+    return ($definition['set'] ?? null) === 'plc-r5' || str_starts_with((string)($definition['key'] ?? ''), 'plc-r5/');
+}
+
 function schoolCatalog(): array
 {
     $value = json_decode(file_get_contents(dirname(__DIR__) . '/catalog/catalog.json'), true, 64, JSON_THROW_ON_ERROR);
     if (($value['format'] ?? '') !== 'labosv2-school-catalog' || ($value['version'] ?? null) !== 1) fail(503, 'catalog', 'Školski katalog nije pripremljen.');
+    $value['entries'] = array_values(array_filter($value['entries'], fn($entry) => !retiredPlcTask($entry)));
     return $value;
 }
 
@@ -13,7 +19,9 @@ function publicCatalog(array $actor): array
 {
     requireStaff($actor); $catalog = schoolCatalog();
     foreach ($catalog['entries'] as &$entry) unset($entry['templates'], $entry['templatesByProfile']);
-    $catalog['gradingProfiles'] = array_values(array_filter(gradingRegistry()['profiles'], fn($profile) => ($profile['kind'] ?? '') !== 'physical-bench'));
+    $catalog['gradingProfiles'] = array_values(array_filter(gradingRegistry()['profiles'], fn($profile) =>
+        !in_array($profile['kind'] ?? '', ['physical-bench','plc-panel-r5'], true) &&
+        !str_starts_with($profile['taskKey'] ?? '', 'plc-r5/')));
     return $catalog;
 }
 
@@ -111,6 +119,7 @@ function createAssignment(\PDO $pdo, array $actor, array $body): array
         $version = query($pdo, 'SELECT definition FROM task_versions WHERE id=?', [$versionId])->fetchColumn();
         $definition = $version ? json_decode($version, true, 64, JSON_THROW_ON_ERROR) : null;
         if (!$definition || !in_array($target, $definition['targets'], true)) fail(422, 'task_target', 'Inačica zadatka ne podržava taj cilj.');
+        if (retiredPlcTask($definition)) fail(422, 'task_archived', 'R5 je arhiviran i nije dostupan za novu dodjelu.');
         if (isset($definition['bench'])) fail(422, 'task_archived', 'Fizička postaja je arhivirana i nije dostupna za novu dodjelu.');
         query($pdo, 'INSERT INTO class_assignments (class_id, task_version_id, target, available, due_at, created_by) VALUES (?, ?, ?, ?, ?, ?)', [$class['id'], $versionId, $target, (int)($body['available'] ?? true), $due, $actor['id']]);
         $id = (int)$pdo->lastInsertId(); audit($pdo, (int)$actor['id'], null, 'assignment.created', ['classId' => $class['id'], 'assignmentId' => $id, 'taskVersionId' => $versionId]);
