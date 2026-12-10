@@ -8,7 +8,7 @@ import type { Project } from './project';
 import type { R5Project, VersionedPlcProject } from './adapters/versioned-project';
 import type { ExperimentState } from '../platform/experimentSchool';
 import { loadR5Draft } from './drafts-r5';
-import R5Preview from './R5Preview';
+import { RetiredR5School } from './RetiredR5';
 import {
   deliverSchoolProject,
   openSchoolPanel,
@@ -29,6 +29,8 @@ export function SchoolEntry({ id }: { id: number }) {
       key: string;
       revision: number;
       school?: VersionedSchoolPanelState;
+      localR5?: R5Project;
+      pendingR5?: R5Project;
     }>(),
     [error, setError] = useState('');
   useEffect(() => {
@@ -38,8 +40,15 @@ export function SchoolEntry({ id }: { id: number }) {
       const { state, staff, staffKey } = await openSchoolPanel(id);
       const key = state?.key ?? staffKey!,
         base = state?.baseline ?? staff!;
+      if (base.model === 'PLC-700-R5') {
+        const draft = await loadR5Draft(key).catch(() => undefined);
+        const pending = state?.pending?.project;
+        if (live) setOpening({project:base,key,revision:0,school:state,localR5:draft?.project,
+          pendingR5:pending?.model === 'PLC-700-R5' ? pending : undefined});
+        return;
+      }
       // A locked submission must open from its immutable baseline even if a local draft is damaged.
-      const draft = state?.locked ? undefined : base.model==='PLC-700-R5' ? await loadR5Draft(key) : await loadDraft(key);
+      const draft = state?.locked ? undefined : await loadDraft(key);
       // A stale local draft from another assignment/model never replaces the
       // trusted school baseline. Keep it on disk for recovery, not submission.
       if(draft && !matchesSchoolPanel(draft.project,base,state?.target??'plc-choice'))
@@ -67,9 +76,8 @@ export function SchoolEntry({ id }: { id: number }) {
       </main>
     );
   if(opening.project.model==='PLC-700-R5') return (
-    <R5Preview key={opening.key} initial={opening.project.exercise} language={opening.project.language}
-      starting={opening.project} schoolDraftKey={opening.key} revision={opening.revision}
-      school={opening.school as R5SchoolPanelState|undefined}/>
+    <RetiredR5School project={opening.project} local={opening.localR5} pending={opening.pendingR5}
+      state={opening.school as R5SchoolPanelState|undefined}/>
   );
   return (
     <Workspace

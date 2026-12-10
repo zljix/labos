@@ -111,10 +111,12 @@ function beginAttempt(\PDO $pdo, array $actor, array $body): array
         $actor = lockActor($pdo, $actor);
         if ($actor['role'] !== 'student') fail(403, 'student_required', 'Rad je vezan uz učenički račun.');
         schoolClass($pdo, $actor, $assignment['classId'], false, true);
-        $assignment = readAssignment($pdo, $actor, $assignment['id'], true);
+        $assignment = readAssignment($pdo, $actor, $assignment['id']);
         $row = query($pdo, 'SELECT * FROM school_attempts WHERE assignment_id=? AND student_id=? ORDER BY attempt_number DESC LIMIT 1 FOR UPDATE', [$assignment['id'], $actor['id']])->fetch();
         if (!$row) {
+            if (retiredPlcTask($assignment['task']['definition'])) fail(422, 'task_archived', 'R5 je arhiviran. Nema prethodno spremljenog pokušaja.');
             if (isset($assignment['task']['definition']['bench'])) fail(422, 'task_archived', 'Fizička postaja je arhivirana i nije dostupna za novi pokušaj.');
+            $assignment = readAssignment($pdo, $actor, $assignment['id'], true);
             $p = json_decode(json_encode($assignment['starter'], JSON_THROW_ON_ERROR), false, 64, JSON_THROW_ON_ERROR);
             $document = newAttemptDocument($p, $assignment, $actor['display_name']);
             query($pdo, 'INSERT INTO school_attempts (assignment_id, student_id, current_revision) VALUES (?, ?, 1)', [$assignment['id'], $actor['id']]);
@@ -491,6 +493,8 @@ function saveAttempt(\PDO $pdo, array $actor, array $body): array
 {
     $prior = accessibleAttempt($pdo, $actor, $body['attemptId'] ?? null);
     if ($actor['role'] !== 'student' || (int)$prior['student_id'] !== (int)$actor['id']) fail(403, 'forbidden', 'Samo učenik sprema vlastiti otvoreni rad.');
+    if (retiredPlcTask(readAssignment($pdo, $actor, $prior['assignment_id'])['task']['definition']))
+        fail(422, 'task_archived', 'R5 je arhiviran. Prethodnu reviziju ili lokalni rad možeš preuzeti bez izmjena.');
     $expected = $body['expectedRevision'] ?? null; $key = $body['requestKey'] ?? null;
     if (!is_int($expected) || $expected < 1 || $expected > 4294967294 || !is_string($key) || !preg_match('/^[A-Za-z0-9-]{16,80}$/D', $key)) fail(422, 'revision', 'Pošalji potvrđenu reviziju i jedinstvenu oznaku spremanja.');
     $p = $body['project'] ?? null;
