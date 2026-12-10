@@ -19,6 +19,9 @@ import {resolve} from 'node:path';
 import {parseProject} from '../../src/project/model';
 import {readProjectText} from '../../src/plc/project';
 import {grade as gradePanel} from '../../src/plc/check';
+import {readVersionedPlcProject} from '../../src/plc/adapters/versioned-project';
+import {gradeR5} from '../../src/plc/profiles/grade-r5';
+import {experimentTrace,firstR5Difference} from '../../src/plc/adapters/experiments-r5';
 import {compileCircuit} from '../../src/circuit/compile';
 import {UNO,NANO,S3} from '../../src/boards/profiles';
 import {inputHash,validateArtifact,buildInput} from '../../public/avr-contract.mjs';
@@ -43,7 +46,7 @@ export async function gradeJob(job:any,options:{root:string;compile?:boolean;cli
   // console transcript, score or binary from a browser chooses this report.
   const checker=createHash('sha256');
   try{
-    for(const file of ['official.mjs','official-child.mjs',...(['28H.1','28I.1','28J.1'].includes(job.checkerVersion)?['worksheet-child.mjs']:[]),'radio-child.mjs',...(['28B.1','28D.1','28E.1','29C.1','30A.1'].includes(job.checkerVersion)?['grade4-child.mjs']:[]),...(['29B.1','29B.2','28E.2','28C.1','26M.1','26C.1','26D.1','26H.1','26G.1','26F.1', '26E.1'].includes(job.checkerVersion)?['collection-child.mjs']:[])])checker.update(await readFile(resolve(root,'.build/school-grader',file)));
+    for(const file of ['official.mjs','official-child.mjs',...(['28H.1','28I.1','28J.1'].includes(job.checkerVersion)?['worksheet-child.mjs']:[]),'radio-child.mjs',...(['28B.1','28D.1','28E.1','29C.1','30A.1','US2-R1.1','IoT2.1'].includes(job.checkerVersion)?['grade4-child.mjs']:[]),...(['29B.1','29B.2','28E.2','28C.1','26M.1','26C.1','26D.1','26H.1','26G.1','26F.1', '26E.1'].includes(job.checkerVersion)?['collection-child.mjs']:[])])checker.update(await readFile(resolve(root,'.build/school-grader',file)));
     for(const file of ['machine.py','runtime/micropython.mjs','runtime/micropython.wasm','avr-examples.json','s3-examples.json','s3-core-lock.mjs','radio-examples.json'])checker.update(await readFile(resolve(root,'public',file)));
     for(const file of ['scripts/avr-compile.mjs','scripts/s3-compile.mjs','school/grader/compile-child.mjs','school/grader/s3-compile-child.mjs','vendor/arduino/lock.json'])checker.update(await readFile(resolve(root,file)));
   }catch{return {...base,checkerHash:digest('unavailable-checker:'+registry.checkerVersion),status:'technical_error',message:'Provjeravač nije potpuno instaliran. Bodovi nisu dodijeljeni.'};}
@@ -75,6 +78,25 @@ export async function gradeJob(job:any,options:{root:string;compile?:boolean;cli
     }catch{return failProgram('Provjeri mjernu tablicu i priloge postaje.');}
   }
   if(profile.kind==='grade4-station') return {...base,...await gradeStation(job,profile,root,options.timeoutMs),durationMs:Math.round(performance.now()-started)};
+  if(profile.kind==='plc-panel-r5'){
+    try {
+      const p=readVersionedPlcProject(job.projectJson);
+      if(p.model!=='PLC-700-R5'||profile.taskKey!=='plc-r5/'+p.exercise||
+          (job.target!=='plc-choice'&&job.target!=='plc-'+p.language.toLowerCase()))
+        return failProgram('Vježba, model ili predani jezik ne odgovara R5 dodjeli.');
+      const report=gradeR5(p);
+      if(report.points.length!==profile.criteria.length||!profile.criteria.every((c,i)=>c.description===report.points[i].label))
+        return {...base,status:'technical_error',message:'R5 kriteriji ne odgovaraju zamrznutoj rubrici.'};
+      const criteria=profile.criteria.map((c,i)=>({...c,points:Number(report.points[i].passed),passed:report.points[i].passed,explanation:report.points[i].detail}));
+      const a=p.experiments?.A?experimentTrace(p.experiments.A):undefined;
+      const b=p.experiments?.B?experimentTrace(p.experiments.B):undefined;
+      const difference=a&&b?firstR5Difference(a,b):undefined;
+      return {...base,status:'evaluated',points:report.score,maxPoints:10,criteria,message:'Panel R5 · '+p.language,
+        provenance:{model:p.model,rubric:p.rubric,language:p.language,engineVersion:p.engineVersion,scanMs:p.scanMs,
+          experimentCycles:{A:a?.length??0,B:b?.length??0},firstDifferentCycle:difference?difference.index+1:null},
+        durationMs:Math.round(performance.now()-started)};
+    } catch(e) {return failProgram((e as Error).message);}
+  }
   if(profile.kind==='plc-panel'){
     try {
       const p=readProjectText(job.projectJson);

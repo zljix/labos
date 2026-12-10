@@ -68,7 +68,7 @@ jobs:
           npm run test:compiler-ui
       - name: Izgradi prethodno javno izdanje za provjeru nadogradnje
         env:
-          PRETHODNA_OBJAVA: ${{ github.event.repository.name == 'labos' && '42489aa093b037565212c6bcb1af473bbe76693b' || '1f7ac3370e3b1f2a10d66f36001364112cf5a383' }}
+          PRETHODNA_OBJAVA: ${{ github.event.repository.name == 'labos' && '726c99da8eb3ccf85845442d91cfee90a6386900' || '1f7ac3370e3b1f2a10d66f36001364112cf5a383' }}
           LAB_BASE_PATH: /${{ github.event.repository.name }}/
         run: |
           git fetch --depth=1 origin "$PRETHODNA_OBJAVA"

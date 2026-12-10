@@ -1,6 +1,7 @@
+import { CycleReader, PackingLab } from './WorksheetTraces';
 import { PlcContext } from '../grade4/context/PlcScene';
 import {worksheetFor} from '../radni-listovi/catalog';
-import {fourthYear,fourthUrl} from '../putanje/plan';
+import {simulatorYear,fourthUrl} from '../putanje/plan';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { download } from '../project/archive';
 import { useOffline } from '../platform/offline';
@@ -22,6 +23,8 @@ import { compile, type Language } from './program';
 import { initialScan, replay, scanMs, step, traceRow, type Event, type Scan, type Trace } from './runtime';
 import { BlockEditor, LadderEditor } from './Diagrams';
 import PanelDrawing from './PanelDrawing';
+import R5Preview from './R5Preview';
+import { r5ExerciseIds, readVersionedPlcProject } from './adapters/versioned-project';
 import Pilot, { pilotUrl } from './PilotWorkspace';
 import { loadDraft, saveDraft } from './drafts';
 import { grade } from './check';
@@ -45,6 +48,23 @@ function restore(p: Project): Session {
   return { ...restored, controls: released(p.events.at(-1)!.controls), events: structuredClone(p.events) };
 }
 export default function PlcEntry() {
+  const params = new URLSearchParams(location.search);
+  const previewId = r5ExerciseIds.find(id => id === params.get('plc'));
+  if (params.get('r5Preview') === '1' && previewId && !params.has('schoolAssignment') &&
+      !params.has('plcTde') && !params.has('pilot')) {
+    const copy=params.get('plcSnimka');
+    if(copy) {
+      try {
+        const p=readVersionedPlcProject(sessionStorage.getItem('plc-r5-snimka/'+copy)??'null');
+        if(p.model!=='PLC-700-R5'||p.exercise!==previewId)throw Error('Snimka ne pripada R5 panelu.');
+        return <R5Preview initial={p.exercise} language={p.language} starting={p} detachedCopy/>;
+      } catch(e) { return <main className="plc-loading"><h1>R5 snimka</h1><p role="alert">{(e as Error).message}</p></main>; }
+    }
+    return <R5Preview initial={previewId} language={params.get('jezik') === 'FBD' ? 'FBD' : 'LAD'} />;
+  }
+  return <LegacyPlcEntry />;
+}
+function LegacyPlcEntry() {
   useOffline();
   const params = new URLSearchParams(location.search),
     id = exerciseById(params.get('plc'))?.id ?? 'PLC01';
@@ -475,7 +495,7 @@ export function Workspace({
             ))}
           </div>
         </div>
-        {new URLSearchParams(location.search).get('povratak')==='us2' && <nav aria-label="Putanja US 2"><a href="?putanja=us2">← Ugradbeni sustavi 2</a>{(()=>{const year=fourthYear('us2'),i=year.findIndex(l=>l.id===project.exercise);return i>=0&&year[i+1]?<> · <a href={fourthUrl('us2',year[i+1])}>Nastavi na {year[i+1].id} →</a></>:null;})()}</nav>}
+        {new URLSearchParams(location.search).get('povratak')==='us2' && <nav aria-label="Putanja US 2"><a href="?putanja=us2">← Ugradbeni sustavi 2</a>{(()=>{const year=simulatorYear('us2'),i=year.findIndex(l=>l.id===project.exercise);return i>=0&&year[i+1]?<> · <a href={fourthUrl('us2',year[i+1])}>Nastavi na {year[i+1].id} →</a></>:null;})()}</nav>}
         <p className="plc-lesson-meta">Vježba {plan.number} · {plan.minutes} min (2 × 45 min)</p>
         <h1>{lesson.title}</h1>
         <p>{lesson.goal}</p>
@@ -712,6 +732,9 @@ export function Workspace({
         </section>
         <section className="plc-section plc-evidence">
           <h2>Vremenski trag i provjera</h2>
+          {(project.exercise === 'PLC01' || project.exercise === 'PLC10') && <CycleReader trace={trace} events={session.events} packing={project.exercise === 'PLC10'}/>}
+          {project.exercise === 'PLC10' && <PackingLab saved={project.packing}
+            change={packing=>replace({...projectRef.current,events:structuredClone(sessionRef.current.events),packing},false,false)}/>}
           {project.exercise === 'PLC10' && (
             <div className="plc-actions">
               {(['normal', 'interrupted'] as const).map((kind) => (

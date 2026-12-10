@@ -59,8 +59,14 @@ test('separate lesson and network views use the same open exercise', {timeout:18
     await expect(tasks.first()).toContainText('Program spremljen');
     await view.reload();
     await expect(tasks.first()).toContainText('Program spremljen');
-    await button(view, 'Zatvori karticu').click();
-    await expect.poll(() => view.isClosed()).toBe(true);
+    await Promise.all([
+      view.waitForEvent('close', {timeout: 5000}),
+      button(view, 'Zatvori karticu').click().catch(error => {
+        // The popup can close before Playwright acknowledges the click.
+        if (!error.message.startsWith('locator.click: Target page, context or browser has been closed')) throw error;
+      }),
+    ]);
+    await expect(trigger).toBeFocused();
     const nativeOpen = await page.evaluateHandle(() => window.open);
     await page.evaluate(() => { window.open = () => null; });
     await trigger.click();
@@ -133,7 +139,7 @@ test('separate lesson and network views use the same open exercise', {timeout:18
     const pending = view.waitForEvent('download');
     await view.getByRole('link',{name:/Učenički Word/}).click();
     const download = await pending;
-    assert.match(download.suggestedFilename(), /LV02.*_v9\.docx$/);
+    assert.match(download.suggestedFilename(), /LV02.*_v10\.docx$/);
     assert.equal((await readFile(await download.path())).subarray(0,2).toString(),'PK');
     await view.close();
   });

@@ -1,3 +1,4 @@
+import {isWorkshop} from '../src/grade4/iot/definitions';
 import { build } from 'esbuild';
 import { runInNewContext } from 'node:vm';
 import { independentProject } from '../src/putanje/webExample';
@@ -9,7 +10,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { unzipSync, strFromU8, strToU8 } from 'fflate';
 import 'fake-indexeddb/auto';
-import { fourthYear, thirdYear, parts } from '../src/putanje/plan';
+import { fourthYear, simulatorYear, thirdYear, parts } from '../src/putanje/plan';
 import { createPractice, readPractice } from '../src/lessons/collectionSimulation';
 import { parseProject } from '../src/project/model';
 import { fresh, importDraft, jsonDraft, previousProjectUnit, transferProject } from '../src/grade4/drafts';
@@ -37,9 +38,13 @@ test('Four paths preserve annual hours and each dated position has its own runna
     const rows = fourthYear(p),
       n = p === 'iot2' ? 84 : 78;
     assert.deepEqual(
-      rows.map((r) => r[p]),
+      [...new Set(rows.map((r) => r[p]))],
       Array.from({ length: n }, (_, i) => i + 1),
     );
+    const reused = rows.filter((r,i) => i>0 && rows[i-1][p]===r[p]);
+    const activeAt = new Set(rows.filter(r=>r.kind!=='postaja').map(r=>r[p]));
+    assert.equal(reused.length, p==='iot2'?27:36);
+    assert.ok(reused.every(r=>r.kind==='postaja' && activeAt.has(r[p])));
     assert.equal(rows.filter((r) => r.kind === 'postaja').length, p === 'iot2' ? 27 : 36);
     for (const l of rows) {
       if (l.kind === 'plc') continue;
@@ -54,6 +59,16 @@ test('Four paths preserve annual hours and each dated position has its own runna
   }
   assert(!pathUnit('us2', 'I6.1'));
   assert(!pathUnit('iot2', 'Š-PLC.1'));
+});
+test('Active fourth-year paths preserve every virtual dvosat and renumber without physical work',()=>{
+  const counts={iot2:84,us2:78};
+  for(const path of ['iot2','us2'] as const){
+    const active=simulatorYear(path),original=fourthYear(path);
+    assert.equal(active.length,counts[path]);
+    assert.deepEqual(active.map(l=>l.id),original.filter(l=>l.kind!=='postaja').map(l=>l.id));
+    assert.deepEqual(active.map(l=>l[path]),Array.from({length:counts[path]},(_,i)=>i+1));
+    assert(active.every(l=>l.kind!=='postaja'&&!l.id.startsWith('Š-')));
+  }
 });
 test('Every grade-three non-pilot component starts in both languages and keeps its worksheet identity', async () => {
   const original = globalThis.fetch;
@@ -85,7 +100,7 @@ test('Every grade-three non-pilot component starts in both languages and keeps i
   }
 });
 test('IoT projects continue across each numbered exercise including I5.3 to I6.1, with separate results', () => {
-  const list = fourthYear('iot2').filter((r) => r.kind === 'simulator' && r.first.startsWith('I'));
+  const list = fourthYear('iot2').filter((r) => r.kind === 'simulator' && r.first.startsWith('I') && !isWorkshop(r.id));
   for (const [i, l] of list.entries()) assert.equal(previousProjectUnit('iot2', l.id), list[i - 1]?.id);
   const old = fresh('iot2', 'I5.3'),
     next = fresh('iot2', 'I6.1');

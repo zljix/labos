@@ -77,7 +77,7 @@ import {createPractice,readPractice,type PracticeKey} from '../lessons/collectio
 import {P0Instructions, collectionWork, tracks, workFile, type Collection, type Track} from '../lessons/IotUsCatalog';
 import {CollectionProgram, extraProjects, ledCircuit, libraryFiles, type ExtraProject} from '../lessons/CollectionProgram';
 import courseTitles from '../lessons/iotUsTitles.json';
-import {collectionAsset,CollectionMaterials,type ExerciseId} from '../lessons/CollectionMaterials';
+import {AssignedCollectionGuide,collectionAsset,CollectionMaterials,type ExerciseId} from '../lessons/CollectionMaterials';
 import {TemperatureWork, programUrl, type RunnableId} from '../lessons/IotUsPilot';
 import UrsPanel from '../lessons/UrsPanel';
 import {emptyReviewSession,type ReviewSession} from '../lessons/classReview';
@@ -1146,6 +1146,7 @@ export default function App() {
             circuit={()=>{setExpandedCircuit(false);setLabTab('circuit');setMobileTab('lab');}}
             compile={()=>openDialog('arduino')} edit={editCollectionProgram} catalog={()=>openDialog('lessons')}
             change={(label,files)=>ws.change(label,next=>{if(next.id===p.id)Object.assign(next.files,files);})}/>}
+          <AssignedCollectionGuide.Provider value={course && course.key===course.set+'/'+course.lessonId ? course.guideVersion : undefined}>
           {station && <StationInstructions project={p} open={openHttp} edit={()=>editCollectionProgram(p.language==='micropython'?'ucenik.py':'ucenik.h')} catalog={()=>openDialog('lessons')} save={files=>ws.change('Tumačenje pokusa',doc=>{if(doc.id===p.id)Object.assign(doc.files,files);})}/>}
           {mqttCourse && <MqttInstructions project={p} open={openHttp} edit={()=>editCollectionProgram(p.entryFile)} catalog={()=>openDialog('lessons')} switchMode={switchNetworkMode} save={files=>ws.change('Tumačenje MQTT pokusa',doc=>{if(doc.id===p.id)Object.assign(doc.files,files);})}/>}
           {advanced && !mqttCourse && <CourseInstructions id={networkExercise} project={p} open={openHttp} edit={()=>editCollectionProgram(p.entryFile)} catalog={()=>openDialog('lessons')}
@@ -1172,11 +1173,12 @@ export default function App() {
             entry={p.files[p.entryFile]} edit={editCollectionProgram} run={()=>{void run();setMobileTab('output')}} catalog={()=>openDialog('lessons')}
             choose={name=>{runtime.stop();ws.change('Odabir programa iz zajedničke biblioteke',next=>{next.files[next.entryFile]='import '+name;});}}/>}
           {course && !annual && <article className="lesson-content"><h2>{course.lessonId} · {course.variantTitle}</h2>
-            <p>Školska dodjela · {p.language==='micropython'?'MicroPython':'Arduino/C++'}. Za fizički pokus koristi pripadajući komplet. Uredi Word, a u izborniku Moj rad priloži ga pri zaključavanju.</p>
+            <p>Školska dodjela · {p.language==='micropython'?'MicroPython':'Arduino/C++'}. Sve pokuse izvodi u simulatoru. Uredi Word, a u izborniku Moj rad priloži ga pri zaključavanju.</p>
             {!practice&&<button onClick={()=>void selectPractice({track:course.set,exercise:course.lessonId,edition:p.language==='micropython'?'MicroPython':'Arduino'})}>Otvori zasebnu simulaciju ove vježbe</button>}
-            <CollectionMaterials key={course.key+p.language} id={course.lessonId as ExerciseId} edition={p.language==='micropython'?'MicroPython':'Arduino'} pilot={false} usPreparation={course.set==='us'&&course.lessonId==='V3.7'}/>
-            <StationSources key={p.id} project={p} replace={(name,code)=>{runtime.stop();ws.change('Učitan izvor sa školske postaje',next=>{if(next.id===p.id)next.files[name]=code;});}}/>
+            <CollectionMaterials key={course.key+p.language} id={course.lessonId as ExerciseId} edition={p.language==='micropython'?'MicroPython':'Arduino'} track={course.set==='us'?'us':'iot'}/>
+            <StationSources key={p.id} project={p} replace={(name,code)=>{runtime.stop();ws.change('Učitan izvorni kod',next=>{if(next.id===p.id)next.files[name]=code;});}}/>
             <LocalEvidence project={p}/></article>}
+          </AssignedCollectionGuide.Provider>
           {!standaloneKey && !lab && !course && !practice && !collection && !p.files[URS_WORK] && <LessonPanel project={p}
             change={work=>ws.change("Odgovori vježbe",n=>{n.files[WORK_FILE]=JSON.stringify(work,null,2);})}
             busy={lessonCheck.busy} progress={lessonCheck.progress} run={()=>{runtime.stop();void lessonCheck.run();}} cancel={lessonCheck.cancel}
@@ -1543,7 +1545,7 @@ export default function App() {
               </p>
               <p><b>ESP32-S3 / Arduino C/C++:</b> 19 primjera izvršava stvarno prevedeni WASM. GPIO, ADC, LEDC po priključku, Serial, Wire/Wire1 i SPI koriste postojeće modele sklopa. Novi izvor zahtijeva lokalni Clang 19.1.7 + Binaryen 120; pripremljeni primjeri već nose rezultat. DHT11/DHT22, više DS18B20 i U8g2 OLED 128×64/32 imaju stvarne upravljačke biblioteke i provjere nevaljanih podataka. DS1302 i RTC → TM1637 koriste vidljive GPIO drivere, kalendar, CH/WP i RAM. Opseg je naveden u matrici. Ovo je funkcionalni profil; nije Espressif core ni firmware za fizičku pločicu.</p>
               <p>
-                <b>Granice ESP32 modela:</b> funkcionalni modeli bez emulacije procesora i analogne dinamike. AHT10 koristi zasebnu sabirnicu; podržani su repeated-start i memorijski I2C pozivi. Pet nastavnih vježbi i predaja dostupni su na kartici Vježba. Stvarni učenički pilot još treba provesti; offline paket dostupan je kroz Status i offline. Uno/Nano izvršavaju stvarni prevedeni AVR program: osnovni GPIO, ADC, timer PWM, vanjske prekide i UART. Novi izvor prevodi se lokalnim razvojnim mostom. TWI i software I2C podržavaju AHT10, BMP180, BMP280, AM2320, OLED SSD1306 obiju visina i LCD1602/PCF8574, a Servo koristi Timer1 impulse. SPI podržava ST7735, ILI9341, zaseban BMP280 i XPT2046 kroz vidljive Lab drivere. XPT2046 daje sirove X/Y/Z1/Z2; program kalibrira, rotira i obrađuje dodir. Fizička pločica i Safari/iOS još nisu potvrđeni provjerom.
+                <b>Granice ESP32 modela:</b> funkcionalni modeli bez emulacije procesora i analogne dinamike. AHT10 koristi zasebnu sabirnicu; podržani su repeated-start i memorijski I2C pozivi. Pet nastavnih vježbi i predaja dostupni su na kartici Vježba. Offline paket dostupan je kroz Status i offline. Uočene poteškoće otklanjamo tijekom redovne nastave. Uno/Nano izvršavaju stvarni prevedeni AVR program: osnovni GPIO, ADC, timer PWM, vanjske prekide i UART. Novi izvor prevodi se lokalnim razvojnim mostom. TWI i software I2C podržavaju AHT10, BMP180, BMP280, AM2320, OLED SSD1306 obiju visina i LCD1602/PCF8574, a Servo koristi Timer1 impulse. SPI podržava ST7735, ILI9341, zaseban BMP280 i XPT2046 kroz vidljive Lab drivere. XPT2046 daje sirove X/Y/Z1/Z2; program kalibrira, rotira i obrađuje dodir. Fizička pločica i Safari/iOS još nisu potvrđeni provjerom.
               </p>
               <a href={appAsset('diagnostics.html')} target="_blank" rel="noreferrer">
                 Otvori 10 provjera jezgre ↗
@@ -1829,7 +1831,6 @@ export default function App() {
               <div className="help-links">
                 <a href={appAsset('guide.html')} target="_blank" rel="noreferrer">Upute i oporavak ↗</a>
                 <button onClick={() => setDialog('system')}>Status i offline rad</button>
-                <a href={appAsset('pilot.html')} target="_blank" rel="noreferrer">Obrazac stvarnog pilota ↗</a>
                 <a href={appAsset('diagnostics.html')} target="_blank" rel="noreferrer">
                   Provjere jezgre ↗
                 </a>

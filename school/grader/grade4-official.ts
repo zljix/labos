@@ -1,3 +1,6 @@
+import {isWorkshop} from '../../src/grade4/iot/definitions';
+import {isExtension} from '../../src/grade4/extensionScenarios';
+import {isPlanPilot} from '../../src/grade4/planPilots';
 import {isStation} from '../../src/dvosati/guide';
 import { resolve } from 'node:path';
 import { runSandbox, sandboxCommand } from './sandbox.mjs';
@@ -29,6 +32,9 @@ export async function gradeStation(
         version: doc.version,
         target: doc.target,
         work: { format, path: doc.work?.path, unit: doc.work?.unit, source, model, api, orm, experiments,
+          ...(isWorkshop(unit) ? {iotWork:doc.work.iotWork && {...doc.work.iotWork,captures:Object.fromEntries(Object.entries(doc.work.iotWork.captures??{}).map(([k,c]:[string,any])=>[k,{source:c?.source,rows:[]}]))}} : {}),
+          ...(isExtension(unit) ? {traceWorksheet:doc.work.traceWorksheet} : {}),
+          ...((['Z1.3', 'Z1.4'].includes(unit) || isPlanPilot(unit)) ? {inputs: doc.work.inputs} : {}),
           ...(isStation(unit)?{station:doc.work.station}:{}),
           ...(unit === 'Z5.3' ? {trials: doc.work.trials, interpretation: doc.work.interpretation} : {}) },
       },
