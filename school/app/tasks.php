@@ -7,6 +7,14 @@ function retiredPlcTask(array $definition): bool
     return ($definition['set'] ?? null) === 'plc-r5' || str_starts_with((string)($definition['key'] ?? ''), 'plc-r5/');
 }
 
+// Frozen versions may only identify the panel in their key. Consult the
+// authoritative task key as well, without modifying historical definitions.
+function requireActivePlcTask(array $task): void
+{
+    if (retiredPlcTask($task['definition']) || str_starts_with($task['taskKey'], 'plc-r5/'))
+        fail(422, 'task_archived', 'R5 je arhiviran. Postojeći rad možeš pregledati, ali novi rad nije dostupan.');
+}
+
 function schoolCatalog(): array
 {
     $value = json_decode(file_get_contents(dirname(__DIR__) . '/catalog/catalog.json'), true, 64, JSON_THROW_ON_ERROR);
@@ -116,10 +124,10 @@ function createAssignment(\PDO $pdo, array $actor, array $body): array
     if (!is_bool($body['available'] ?? true)) fail(422, 'availability', 'Dostupnost mora biti da ili ne.');
     return transaction($pdo, function () use ($pdo, $actor, $body, $versionId, $target, $due) {
         $actor = lockActor($pdo, $actor); requireStaff($actor); $class = schoolClass($pdo, $actor, $body['classId'] ?? null, true, true);
-        $version = query($pdo, 'SELECT definition FROM task_versions WHERE id=?', [$versionId])->fetchColumn();
-        $definition = $version ? json_decode($version, true, 64, JSON_THROW_ON_ERROR) : null;
+        $version = query($pdo, 'SELECT v.definition, t.task_key FROM task_versions v JOIN school_tasks t ON t.id=v.task_id WHERE v.id=?', [$versionId])->fetch();
+        $definition = $version ? json_decode($version['definition'], true, 64, JSON_THROW_ON_ERROR) : null;
         if (!$definition || !in_array($target, $definition['targets'], true)) fail(422, 'task_target', 'Inačica zadatka ne podržava taj cilj.');
-        if (retiredPlcTask($definition)) fail(422, 'task_archived', 'R5 je arhiviran i nije dostupan za novu dodjelu.');
+        requireActivePlcTask(['definition' => $definition, 'taskKey' => $version['task_key']]);
         if (isset($definition['bench'])) fail(422, 'task_archived', 'Fizička postaja je arhivirana i nije dostupna za novu dodjelu.');
         query($pdo, 'INSERT INTO class_assignments (class_id, task_version_id, target, available, due_at, created_by) VALUES (?, ?, ?, ?, ?, ?)', [$class['id'], $versionId, $target, (int)($body['available'] ?? true), $due, $actor['id']]);
         $id = (int)$pdo->lastInsertId(); audit($pdo, (int)$actor['id'], null, 'assignment.created', ['classId' => $class['id'], 'assignmentId' => $id, 'taskVersionId' => $versionId]);
@@ -172,6 +180,7 @@ function setAssignmentAvailability(\PDO $pdo, array $actor, array $body): void
         $row = query($pdo, 'SELECT class_id FROM class_assignments WHERE id=?', [$id])->fetch();
         if (!$row) fail(403, 'forbidden', 'Nemaš pristup toj dodijeljenoj vježbi.');
         $class = schoolClass($pdo, $actor, $row['class_id'], true, true);
+        if ($body['available']) requireActivePlcTask(readAssignment($pdo, $actor, $id)['task']);
         query($pdo, 'UPDATE class_assignments SET available=? WHERE id=?', [(int)$body['available'], $id]);
         audit($pdo, (int)$actor['id'], null, 'assignment.availability', ['classId' => $class['id'], 'assignmentId' => $id, 'available' => $body['available']]);
     });
