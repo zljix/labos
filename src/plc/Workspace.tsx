@@ -1,3 +1,5 @@
+import { StudyHelp } from '../grade4/StudyHelp';
+import { studyFor } from '../grade4/study';
 import { CycleReader, PackingLab } from './WorksheetTraces';
 import { PlcContext } from '../grade4/context/PlcScene';
 import {worksheetFor} from '../radni-listovi/catalog';
@@ -399,6 +401,7 @@ export function Workspace({
       accept={(p) => replace(p)}
     />
   );
+  const study = studyFor('us2', project.exercise);
   if (schoolState?.locked || schoolState?.pending?.finish) return <main className="plc-app">{delivery}</main>;
   return (
     <main className="plc-app">
@@ -485,6 +488,7 @@ export function Workspace({
         <p className="plc-lesson-meta">Vježba {plan.number} · {plan.minutes} min (2 × 45 min)</p>
         <h1>{lesson.title}</h1>
         <p>{lesson.goal}</p>
+        {study && <StudyHelp key={project.exercise} guide={study} id={project.exercise} panel />}
         <details className="plc-work-plan">
           <summary>{plan.parts.length === 1 ? 'Plan rada · cjelovit zadatak' : 'Plan rada · ' + plan.parts.map((part) => part.label).join(' · ')}</summary>
           <ol aria-label="Plan rada">
